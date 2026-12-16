@@ -10,7 +10,7 @@ A quiet meditation timer: set a time, sit, and let a blurred natural scene, soft
 
 Calm lives on the same EuroVPS server as Simon's Tools, on its own subdomain:
 
-- **The website folder** (what visitors see) is the subdomain's document root, for example `/home/CPANELUSER/calm.simonhannabuss.co.uk`. cPanel creates it when you add the subdomain.
+- **The website folder** (what visitors see) is the subdomain's document root. On this server cPanel puts it inside `public_html`: `/home/CPANELUSER/public_html/calm.simonhannabuss.co.uk`. cPanel creates it when you add the subdomain.
 - **The code** is cloned to `/opt/calm`, outside the website folder, just like Tools in `/opt/tools`.
 - **`update.sh`** gets the latest code from GitHub and copies the website files (the `public/` folder for now) into the website folder.
 
@@ -22,7 +22,7 @@ This repository is **public**. Never commit passwords, keys or server settings. 
 
 1. Log in to **cPanel** for the account that owns simonhannabuss.co.uk. (From WHM: *List Accounts* → the cPanel icon next to the account.)
 2. Go to **Domains** → **Create A New Domain**.
-3. Domain: `calm.simonhannabuss.co.uk`. **Untick** "Share document root" so it gets its own folder. Leave the suggested document root (`calm.simonhannabuss.co.uk`).
+3. Domain: `calm.simonhannabuss.co.uk` (if cPanel suggests something longer, choose **Just Use "calm.simonhannabuss.co.uk"**). **Untick** "Share document root" so it gets its own folder. Leave the suggested document root (`/public_html/calm.simonhannabuss.co.uk`).
 4. Click **Submit**.
 
 *Older cPanel versions call this* Domains → **Subdomains** *instead: enter `calm`, choose `simonhannabuss.co.uk`, keep the suggested document root.*
@@ -51,7 +51,7 @@ chmod +x update.sh
 
 Open **https://calm.simonhannabuss.co.uk**: you should see the holding page.
 
-> **Finding the folder for DOCROOT:** `ls -d /home/*/calm.simonhannabuss.co.uk` prints it.
+> **Finding the folder for DOCROOT:** `ls -d /home/*/public_html/calm.simonhannabuss.co.uk` prints it.
 
 ## Everyday commands (WHM Terminal; copy one line)
 

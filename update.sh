@@ -13,7 +13,7 @@ source .env
 
 if [ -z "$DOCROOT" ] || [ ! -d "$DOCROOT" ]; then
   echo "✗ DOCROOT in .env isn't a folder: '$DOCROOT'"
-  echo "  Find it with:  ls -d /home/*/calm.simonhannabuss.co.uk"
+  echo "  Find it with:  ls -d /home/*/public_html/calm.simonhannabuss.co.uk"
   exit 1
 fi
 
