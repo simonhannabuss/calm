@@ -1,0 +1,12 @@
+# Server settings and secrets: never commit (this repository is public)
+.env
+.env.*
+!.env.example
+
+# Dependencies and builds
+node_modules/
+dist/
+
+# System files
+.DS_Store
+Thumbs.db
