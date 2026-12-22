@@ -82,11 +82,11 @@ Then run `/opt/calm/update.sh` on the server.
 | First-visit welcome (4.7a), shown once, with Skip to timer | ✅ |
 | Setting the time: scroll, drag or arrow keys on the numbers, quick timers 5 min to 1 hour | ✅ |
 | Session running with pause button, progress line and interval bell marks; paused; session complete | ✅ |
-| Settings drawer (4.5): scenes, background sound with volume, start/end bells with preview, interval bells at set times | ✅ |
+| Settings top sheet (4.6), drops from the top: scenes, background sound with volume, start/end bells with preview, interval bells at set times | ✅ |
 | Controls and cursor fade out after 3 seconds during a session; screen kept awake | ✅ |
 | Keyboard: Enter begin, Space pause/resume, Esc end (asks after 1 minute), S settings | ✅ |
 | Settings saved on this device; works without an account | ✅ |
-| Phone layout: settings become a bottom sheet | ✅ |
+| Smaller screens: the sheet stacks its sections and scrolls | ✅ |
 | Sounds and bells are generated in the browser (placeholders until real recordings are added) | ⏳ |
 | Ocean, Meadow and Lake at dusk scenes are colour gradients until real blurred footage is chosen | ⏳ |
 | Sign-in | ⏳ not connected (see below) |

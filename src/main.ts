@@ -141,27 +141,31 @@ function drawer(): string {
   const bellSel = bellTab === 'start' ? settings.startBell : settings.endBell;
   return `
   <aside class="drawer ${drawerOpen ? 'open' : ''}" aria-label="Settings" aria-hidden="${!drawerOpen}" ${drawerOpen ? '' : 'inert'}>
-    <div class="drawer-head"><h2>Settings</h2><button class="key" data-act="close" aria-label="Close settings">Esc</button></div>
+    <button class="key close" data-act="close" aria-label="Close settings">Esc</button>
     <section><h3>Scene</h3><div class="scenes">
       ${SCENES.map(s => `<button class="scene-card ${settings.scene === s.id ? 'on' : ''}" data-scene="${s.id}" aria-pressed="${settings.scene === s.id}">
         <span class="thumb" style="background-image:${SCENE_BG[s.id]}"></span><span>${s.label}</span></button>`).join('')}
     </div></section>
-    <section><h3>Background sound</h3><div class="tiles">
-      ${SOUNDS.map(s => `<button class="tile ${settings.sound === s.id ? 'on' : ''}" data-sound="${s.id}" aria-pressed="${settings.sound === s.id}">${icon(s.id)}<span>${s.label}</span></button>`).join('')}
+    <div class="divider"></div>
+    <div class="sheet-row">
+      <section><h3>Background sound</h3><div class="tiles">
+        ${SOUNDS.map(s => `<button class="tile ${settings.sound === s.id ? 'on' : ''}" data-sound="${s.id}" aria-pressed="${settings.sound === s.id}">${icon(s.id)}<span>${s.label}</span></button>`).join('')}
+      </div>
+      <label class="volume">Volume <input type="range" min="0" max="1" step="0.01" value="${settings.volume}" data-volume aria-label="Volume"></label></section>
+      <section><div class="section-head"><h3>Bells</h3>
+        <div class="toggle" role="tablist">${(['start', 'end'] as const).map(t => `<button role="tab" aria-selected="${bellTab === t}" class="${bellTab === t ? 'on' : ''}" data-belltab="${t}">${t === 'start' ? 'Start' : 'End'}</button>`).join('')}</div></div>
+        <div class="bells">${BELLS.map(b => `<button class="bell bell-${b.id} ${bellSel === b.id ? 'on' : ''}" data-bell="${b.id}" aria-pressed="${bellSel === b.id}">
+          <span class="pic">${icon(b.id, 28)}</span><span>${b.label}</span></button>`).join('')}</div>
+        <p class="note">Tap a bell to choose it and hear it.</p></section>
+      <section><h3>Interval bells</h3>
+        <div class="ring-at">Ring at
+          <span class="stepper"><button data-act="bell-minus" aria-label="Earlier">−</button><output>${fmt(newBellSec)}</output><button data-act="bell-plus" aria-label="Later">+</button></span>
+          <button class="btn-add" data-act="bell-add">Add</button></div>
+        <div class="chips">${[...settings.intervalBells].sort((a, b) => a - b).map(b => `<button class="chip on" data-removebell="${b}" aria-label="Remove bell at ${fmt(b)}">${fmt(b)} ×</button>`).join('')}
+          <span class="note">${settings.intervalBells.length ? 'into the session' : 'None yet'}</span></div>
+      </section>
     </div>
-    <label class="volume">Volume <input type="range" min="0" max="1" step="0.01" value="${settings.volume}" data-volume aria-label="Volume"></label></section>
-    <section><div class="section-head"><h3>Bells</h3>
-      <div class="toggle" role="tablist">${(['start', 'end'] as const).map(t => `<button role="tab" aria-selected="${bellTab === t}" class="${bellTab === t ? 'on' : ''}" data-belltab="${t}">${t === 'start' ? 'Start' : 'End'}</button>`).join('')}</div></div>
-      <div class="bells">${BELLS.map(b => `<button class="bell bell-${b.id} ${bellSel === b.id ? 'on' : ''}" data-bell="${b.id}" aria-pressed="${bellSel === b.id}">
-        <span class="pic">${icon(b.id, 28)}</span><span>${b.label}</span></button>`).join('')}</div>
-      <p class="note">Tap a bell to choose it and hear it.</p></section>
-    <section><h3>Interval bells</h3>
-      <div class="ring-at">Ring at
-        <span class="stepper"><button data-act="bell-minus" aria-label="Earlier">−</button><output>${fmt(newBellSec)}</output><button data-act="bell-plus" aria-label="Later">+</button></span>
-        <button class="btn-add" data-act="bell-add">Add</button></div>
-      <div class="chips">${[...settings.intervalBells].sort((a, b) => a - b).map(b => `<button class="chip on" data-removebell="${b}" aria-label="Remove bell at ${fmt(b)}">${fmt(b)} ×</button>`).join('')}
-        <span class="note">${settings.intervalBells.length ? 'into the session' : 'None yet'}</span></div>
-    </section>
+    <button class="handle" data-act="close" aria-label="Close settings"></button>
   </aside>`;
 }
 

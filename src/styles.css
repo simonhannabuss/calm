@@ -92,15 +92,24 @@ kbd { font: 500 11px var(--font); padding: 1px 6px; border-radius: 5px; backgrou
 body.idle .top, body.idle .round, body.idle .round-label, body.idle .bottom-hint { opacity: 0; pointer-events: none; }
 body.idle { cursor: none; }
 
-/* ---------- drawer ---------- */
+/* ---------- settings: top sheet (4.6) ---------- */
 .drawer {
-  position: fixed; top: 0; right: 0; bottom: 0; width: 440px; max-width: 100%; z-index: 10;
-  background: var(--panel); backdrop-filter: blur(40px); padding: 30px 32px 40px; overflow-y: auto;
-  transform: translateX(100%); transition: transform .3s var(--ease); display: flex; flex-direction: column; gap: 24px;
+  position: fixed; top: 20px; left: 40px; right: 40px; z-index: 10; max-height: calc(100dvh - 40px); overflow-y: auto;
+  background: rgba(11, 16, 10, 0.72); backdrop-filter: blur(40px); border-radius: 28px; padding: 26px 36px 30px;
+  display: flex; flex-direction: column; gap: 22px;
+  transform: translateY(calc(-100% - 40px)); transition: transform .35s var(--ease);
 }
 .drawer.open { transform: none; }
-body.drawer-open .stage { padding-right: 440px; transition: padding .3s var(--ease); }
-body.drawer-open .top { right: 472px; }
+.drawer .close { position: absolute; top: 22px; right: 26px; }
+.drawer .chips { justify-content: flex-start; }
+.divider { height: 1px; background: rgba(255,255,255,.12); }
+.sheet-row { display: grid; grid-template-columns: auto auto 1fr; gap: 52px; align-items: start; }
+.handle { align-self: center; flex: none; width: 56px; height: 4px; border-radius: 2px; background: rgba(255,255,255,.5); margin-top: -6px; }
+body.drawer-open .top { opacity: 0; pointer-events: none; }
+body.drawer-open .stage { justify-content: flex-end; padding-bottom: 14vh; }
+body.drawer-open .top-hint, body.drawer-open .presets, body.drawer-open .ghost { display: none; }
+body.drawer-open .digits, body.drawer-open .colon, body.drawer-open .time { font-size: clamp(72px, 9vw, 130px); }
+body.drawer-open .round, body.drawer-open .round-label { display: none; }
 .drawer-head, .section-head { display: flex; justify-content: space-between; align-items: center; }
 .drawer h2 { font-weight: 500; font-size: 20px; margin: 0; }
 .drawer h3 { font-weight: 600; font-size: 12px; letter-spacing: .2em; text-transform: uppercase; color: rgba(255,255,255,.75); margin: 0 0 12px; }
@@ -110,13 +119,13 @@ body.drawer-open .top { right: 472px; }
 .note { font-size: 13px; color: rgba(255,255,255,.6); margin: 10px 0 0; }
 .chips .note { margin: 0; }
 
-.scenes { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.scenes { display: grid; grid-template-columns: repeat(5, 1fr); gap: 16px; }
 .scene-card { display: flex; flex-direction: column; gap: 8px; text-align: left; font-size: 14px; }
-.scene-card .thumb { height: 80px; border-radius: 14px; background-size: cover; background-position: center; opacity: .6; transition: opacity .2s; filter: blur(.5px); }
+.scene-card .thumb { height: 112px; border-radius: 14px; background-size: cover; background-position: center; opacity: .6; transition: opacity .2s; filter: blur(.5px); }
 .scene-card.on .thumb, .scene-card:hover .thumb { opacity: 1; }
 .scene-card.on { color: var(--accent); font-weight: 500; }
 
-.tiles { display: grid; grid-template-columns: repeat(5, 1fr); gap: 9px; }
+.tiles { display: grid; grid-template-columns: repeat(5, 76px); gap: 10px; }
 .tile { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 14px 4px; border-radius: 16px; background: rgba(255,255,255,.1); font-size: 12px; }
 .tile.on { background: rgba(233,221,176,.3); color: var(--accent); font-weight: 500; }
 .volume { display: flex; align-items: center; gap: 14px; font-size: 13px; color: rgba(255,255,255,.85); margin-top: 14px; }
@@ -125,7 +134,7 @@ body.drawer-open .top { right: 472px; }
 .toggle { display: flex; gap: 4px; padding: 4px; border-radius: 999px; background: var(--soft); }
 .toggle button { padding: 6px 16px; border-radius: 999px; font-size: 13px; }
 .toggle button.on { background: var(--accent); color: var(--ink); font-weight: 600; }
-.bells { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+.bells { display: grid; grid-template-columns: repeat(4, 88px); gap: 10px; }
 .bell { display: flex; flex-direction: column; gap: 8px; font-size: 13px; text-align: left; }
 .bell .pic { height: 70px; border-radius: 16px; display: grid; place-items: center; opacity: .6; transition: opacity .2s; }
 .bell.on .pic, .bell:hover .pic { opacity: 1; }
@@ -154,13 +163,22 @@ body.drawer-open .top { right: 472px; }
 body:has(.welcome) .top, body:has(.welcome) .stage, body:has(.welcome) .bottom-hint { visibility: hidden; }
 
 /* ---------- small screens: drawer becomes a bottom sheet ---------- */
+@media (max-width: 1180px) {
+  .sheet-row { grid-template-columns: 1fr 1fr; }
+  .sheet-row > section:last-child { grid-column: 1 / -1; }
+  /* the sheet is taller here, so the timer behind it steps aside until it closes */
+  body.drawer-open .stage, body.drawer-open .bottom-hint, body.drawer-open .progress { visibility: hidden; }
+}
 @media (max-width: 760px) {
   .top { top: 16px; right: 16px; }
-  .drawer { top: auto; height: 82dvh; width: 100%; border-radius: 24px 24px 0 0; transform: translateY(100%); padding: 24px 20px 32px; }
-  body.drawer-open .stage { padding-right: 24px; }
-  body.drawer-open .top { right: 16px; }
+  .drawer { left: 10px; right: 10px; top: 10px; padding: 22px 18px 26px; max-height: calc(100dvh - 20px); }
+  .scenes { display: flex; overflow-x: auto; gap: 12px; padding-bottom: 4px; }
+  .scene-card { flex: 0 0 140px; }
+  .scene-card .thumb { height: 84px; }
+  .sheet-row { grid-template-columns: 1fr; gap: 24px; }
   .tiles { grid-template-columns: repeat(3, 1fr); }
   .bells { grid-template-columns: repeat(2, 1fr); }
+  body.drawer-open .stage { padding-bottom: 8vh; }
   .progress { bottom: 110px; }
   .welcome .skip { top: 16px; right: 16px; }
   .nature { gap: 14px; }
@@ -170,5 +188,3 @@ body:has(.welcome) .top, body:has(.welcome) .stage, body:has(.welcome) .bottom-h
   .scene-img { animation: none; }
   * { transition-duration: .01ms !important; }
 }
-body.drawer-open .bottom-hint { padding-right: 440px; }
-@media (max-width: 760px) { body.drawer-open .bottom-hint { padding-right: 0; } }
