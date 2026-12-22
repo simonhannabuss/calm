@@ -1,0 +1,365 @@
+import '@fontsource/urbanist/300.css';
+import '@fontsource/urbanist/400.css';
+import '@fontsource/urbanist/500.css';
+import '@fontsource/urbanist/600.css';
+import './styles.css';
+import forestImg from './assets/forest.jpg';
+import mistyImg from './assets/misty.jpg';
+import * as audio from './audio';
+import { auth } from './auth';
+import {
+  BELLS, SCENES, SOUNDS, fmt, hasBeenWelcomed, label, loadSettings, markWelcomed, saveSettings,
+  type BellId, type SceneId, type Settings, type SoundId,
+} from './settings';
+
+type Phase = 'set' | 'running' | 'paused' | 'complete';
+
+const settings: Settings = loadSettings();
+let phase: Phase = 'set';
+let drawerOpen = false;
+let welcomeOpen = !hasBeenWelcomed();
+let bellTab: 'start' | 'end' = 'start';
+let newBellSec = 10 * 60;
+let remaining = settings.durationSec;
+let endAt = 0;
+let sessionLength = settings.durationSec;
+let rungIntervals = new Set<number>();
+let wakeLock: WakeLockSentinel | null = null;
+let idleTimer: number | undefined;
+
+const MAX_MIN = 180;
+const PRESETS = [5, 10, 20, 30, 45, 60];
+const app = document.getElementById('app')!;
+
+// ---------- scene ----------
+const SCENE_BG: Record<SceneId, string> = {
+  forest: `url(${forestImg})`,
+  misty: `url(${mistyImg})`,
+  ocean: 'linear-gradient(180deg,#b9ccd3 0%,#6f8e9b 50%,#2b4552 100%)',
+  meadow: 'linear-gradient(180deg,#efe2b0 0%,#a9b86a 55%,#4f6b2e 100%)',
+  lake: 'linear-gradient(180deg,#d9c3cf 0%,#8c86a6 50%,#2e3a57 100%)',
+};
+
+// ---------- icons ----------
+const ICON: Record<string, string> = {
+  forest: '<path d="M12 3 7 10h3l-4 6h12l-4-6h3L12 3zM12 16v5"/>',
+  ocean: '<path d="M3 9c2 0 2-2 4.5-2S10 9 12 9s2-2 4.5-2S19 9 21 9M3 15c2 0 2-2 4.5-2S10 15 12 15s2-2 4.5-2S19 15 21 15"/>',
+  birdsong: '<path d="M16.5 6.5a2.5 2.5 0 0 0-2.5 2.5v1.2L4 17h8a6 6 0 0 0 6-6V9.2L20.5 8l-2-1.1a2.5 2.5 0 0 0-2-.4zM9 17l-1.5 3M12 17l-.5 3"/>',
+  wind: '<path d="M3 8h11a3 3 0 1 0-3-3M3 12h16a3 3 0 1 1-3 3M3 16h8"/>',
+  silence: '<path d="M4 9h4l5-4v14l-5-4H4zM17 9l4 6M21 9l-4 6"/>',
+  bowl: '<path d="M3 11h18a9 7 0 0 1-18 0zM8 21h8M9 7c0-1 1-2 1-3M14 7c0-1 1-2 1-3"/>',
+  chime: '<path d="M5 3h14M8 3v10M12 3v14M16 3v8"/>',
+  none: '<path d="M12 3a9 9 0 1 0 0 18 9 9 0 1 0 0-18zM5.6 5.6l12.8 12.8"/>',
+  rain: '<path d="M12 3c3 4 6 7 6 11a6 6 0 0 1-12 0c0-4 3-7 6-11z"/>',
+};
+const icon = (name: string, size = 24) =>
+  `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[name]}</svg>`;
+const PAUSE = '<svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="4" width="4" height="16" rx="2" fill="currentColor"/><rect x="14" y="4" width="4" height="16" rx="2" fill="currentColor"/></svg>';
+const PLAY = '<svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4.5v15a1 1 0 0 0 1.5.86l12-7.5a1 1 0 0 0 0-1.72l-12-7.5A1 1 0 0 0 8 4.5z" fill="currentColor"/></svg>';
+
+const esc = (s: string) => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
+
+// ---------- helpers ----------
+const minutes = () => Math.floor(settings.durationSec / 60);
+const seconds = () => settings.durationSec % 60;
+function setDuration(sec: number) {
+  settings.durationSec = Math.max(5, Math.min(MAX_MIN * 60 + 55, sec));
+  persist();
+}
+function persist() { saveSettings(settings); }
+const validBells = (len: number) => [...settings.intervalBells].filter(b => b > 0 && b < len).sort((a, b) => a - b);
+
+// ---------- views ----------
+function wheelColumn(kind: 'min' | 'sec'): string {
+  const cur = kind === 'min' ? minutes() : seconds();
+  const step = kind === 'min' ? 1 : 5;
+  const max = kind === 'min' ? MAX_MIN : 55;
+  const wrap = (v: number) => kind === 'min' ? v : ((v % 60) + 60) % 60;
+  const at = (d: number) => { const v = wrap(cur + d * step); return v < 0 || v > max ? '' : String(v).padStart(2, '0'); };
+  return `
+    <div class="wheel-col" data-wheel="${kind}" tabindex="0" role="spinbutton"
+      aria-label="${kind === 'min' ? 'Minutes' : 'Seconds'}" aria-valuenow="${cur}" aria-valuemin="0" aria-valuemax="${max}">
+      <span class="ghost g2">${at(-2)}</span><span class="ghost g1">${at(-1)}</span>
+      <span class="digits">${String(cur).padStart(2, '0')}</span>
+      <span class="ghost g1">${at(1)}</span><span class="ghost g2">${at(2)}</span>
+    </div>`;
+}
+
+function topBar(): string {
+  const signIn = auth.enabled ? `<button class="btn btn-ghost" data-act="signin">Sign in</button>` : '';
+  return `<header class="top">${signIn}
+    <button class="btn btn-ghost" data-act="settings" aria-expanded="${drawerOpen}">Settings <kbd>S</kbd></button></header>`;
+}
+
+function progress(len: number, elapsed: number): string {
+  const pct = Math.min(100, (elapsed / len) * 100);
+  const marks = validBells(len).map(b => `<span class="mark" style="left:${(b / len) * 100}%"><i></i><em>${fmt(b)}</em></span>`).join('');
+  return `<div class="progress" aria-hidden="true"><div class="track"></div><div class="elapsed" style="width:${pct}%"></div>
+    <div class="now" style="left:${pct}%"></div>${marks}</div>`;
+}
+
+function stage(): string {
+  if (phase === 'set') {
+    return `
+      <p class="hint top-hint">Scroll or drag the numbers to set the time</p>
+      <div class="wheel">${wheelColumn('min')}<span class="colon">:</span>${wheelColumn('sec')}</div>
+      <div class="chips presets">${PRESETS.map(p => `<button class="chip ${settings.durationSec === p * 60 ? 'on' : ''}" data-preset="${p}">${p === 60 ? '1 hour' : p + ' min'}</button>`).join('')}</div>
+      <button class="btn btn-cta" data-act="begin">Begin</button>`;
+  }
+  if (phase === 'complete') {
+    const bells = validBells(sessionLength).length;
+    const summary = [label(SCENES, settings.scene), label(SOUNDS, settings.sound), bells ? `${bells} interval bell${bells > 1 ? 's' : ''}` : '']
+      .filter(Boolean).join('  ·  ');
+    const mins = Math.round(sessionLength / 60);
+    return `
+      <p class="eyebrow">Session complete</p>
+      <h1 class="duration">${mins >= 1 ? `${mins} minute${mins === 1 ? '' : 's'}` : `${sessionLength} seconds`}</h1>
+      <p class="summary">${esc(summary)}</p>
+      <div class="row"><button class="btn btn-cta" data-act="again">Begin again</button><button class="btn btn-ghost" data-act="done">Done</button></div>`;
+  }
+  const paused = phase === 'paused';
+  return `
+    ${paused ? '<p class="eyebrow">Paused</p>' : ''}
+    <div class="time ${paused ? 'dim' : ''}" role="timer" aria-live="off">${fmt(remaining)}</div>
+    <button class="round ${paused ? 'resume' : ''}" data-act="${paused ? 'resume' : 'pause'}" aria-label="${paused ? 'Resume' : 'Pause'}">${paused ? PLAY : PAUSE}</button>
+    <p class="round-label">${paused ? 'Resume' : 'Pause'}</p>
+    ${paused ? '<button class="btn btn-quiet" data-act="end">End session</button>' : ''}`;
+}
+
+function bottomHint(): string {
+  if (phase === 'running') {
+    const elapsed = sessionLength - remaining;
+    const next = validBells(sessionLength).find(b => b > elapsed);
+    return `${next ? `Next bell at ${fmt(next)} · ` : ''}Space to pause · Esc to end`;
+  }
+  if (phase === 'paused') return 'Space to resume · Esc to end';
+  if (phase === 'complete') return 'The end bell has rung. Take a moment before you move on.';
+  return 'Press Enter to begin · S for settings';
+}
+
+function drawer(): string {
+  const bellSel = bellTab === 'start' ? settings.startBell : settings.endBell;
+  return `
+  <aside class="drawer ${drawerOpen ? 'open' : ''}" aria-label="Settings" aria-hidden="${!drawerOpen}" ${drawerOpen ? '' : 'inert'}>
+    <div class="drawer-head"><h2>Settings</h2><button class="key" data-act="close" aria-label="Close settings">Esc</button></div>
+    <section><h3>Scene</h3><div class="scenes">
+      ${SCENES.map(s => `<button class="scene-card ${settings.scene === s.id ? 'on' : ''}" data-scene="${s.id}" aria-pressed="${settings.scene === s.id}">
+        <span class="thumb" style="background-image:${SCENE_BG[s.id]}"></span><span>${s.label}</span></button>`).join('')}
+    </div></section>
+    <section><h3>Background sound</h3><div class="tiles">
+      ${SOUNDS.map(s => `<button class="tile ${settings.sound === s.id ? 'on' : ''}" data-sound="${s.id}" aria-pressed="${settings.sound === s.id}">${icon(s.id)}<span>${s.label}</span></button>`).join('')}
+    </div>
+    <label class="volume">Volume <input type="range" min="0" max="1" step="0.01" value="${settings.volume}" data-volume aria-label="Volume"></label></section>
+    <section><div class="section-head"><h3>Bells</h3>
+      <div class="toggle" role="tablist">${(['start', 'end'] as const).map(t => `<button role="tab" aria-selected="${bellTab === t}" class="${bellTab === t ? 'on' : ''}" data-belltab="${t}">${t === 'start' ? 'Start' : 'End'}</button>`).join('')}</div></div>
+      <div class="bells">${BELLS.map(b => `<button class="bell bell-${b.id} ${bellSel === b.id ? 'on' : ''}" data-bell="${b.id}" aria-pressed="${bellSel === b.id}">
+        <span class="pic">${icon(b.id, 28)}</span><span>${b.label}</span></button>`).join('')}</div>
+      <p class="note">Tap a bell to choose it and hear it.</p></section>
+    <section><h3>Interval bells</h3>
+      <div class="ring-at">Ring at
+        <span class="stepper"><button data-act="bell-minus" aria-label="Earlier">−</button><output>${fmt(newBellSec)}</output><button data-act="bell-plus" aria-label="Later">+</button></span>
+        <button class="btn-add" data-act="bell-add">Add</button></div>
+      <div class="chips">${[...settings.intervalBells].sort((a, b) => a - b).map(b => `<button class="chip on" data-removebell="${b}" aria-label="Remove bell at ${fmt(b)}">${fmt(b)} ×</button>`).join('')}
+        <span class="note">${settings.intervalBells.length ? 'into the session' : 'None yet'}</span></div>
+    </section>
+  </aside>`;
+}
+
+function welcome(): string {
+  if (!welcomeOpen) return '';
+  return `
+  <div class="welcome" role="dialog" aria-modal="true" aria-labelledby="welcome-title">
+    <button class="btn btn-ghost skip" data-act="skip">Skip to timer →</button>
+    <h1 id="welcome-title">Meditation</h1>
+    <p class="lede">A quiet timer with a little nature around it.</p>
+    <ul class="nature">${[['forest', 'Forest'], ['ocean', 'Ocean'], ['birdsong', 'Birdsong'], ['wind', 'Light wind'], ['rain', 'Rain']]
+      .map(([i, l]) => `<li><span>${icon(i, 40)}</span>${l}</li>`).join('')}</ul>
+    <div class="row">
+      <button class="btn btn-solid" data-act="first">Begin your first session</button>
+      ${auth.enabled ? '<button class="btn btn-ghost" data-act="signin">Sign in</button>' : ''}
+    </div>
+    <p class="fine">No account needed. Your settings are saved on this device.</p>
+  </div>`;
+}
+
+function render() {
+  const elapsed = phase === 'set' ? 0 : sessionLength - remaining;
+  const len = phase === 'set' ? settings.durationSec : sessionLength;
+  document.body.dataset.phase = phase;
+  app.innerHTML = `
+    <div class="scene" aria-hidden="true"><div class="scene-img" style="background-image:${SCENE_BG[settings.scene]}"></div><div class="shade"></div><div class="glow"></div></div>
+    ${topBar()}
+    <main class="stage">${stage()}</main>
+    ${phase === 'set' ? '' : progress(len, elapsed)}
+    <p class="hint bottom-hint">${bottomHint()}</p>
+    ${drawer()}
+    ${welcome()}`;
+  document.body.classList.toggle('drawer-open', drawerOpen);
+}
+
+function tickRender() {
+  // light update while running, so animations aren't restarted every second
+  const t = app.querySelector('.time');
+  if (t) t.textContent = fmt(remaining);
+  const len = sessionLength, elapsed = len - remaining, pct = Math.min(100, (elapsed / len) * 100);
+  app.querySelector<HTMLElement>('.elapsed')?.style.setProperty('width', pct + '%');
+  app.querySelector<HTMLElement>('.now')?.style.setProperty('left', pct + '%');
+  const h = app.querySelector('.bottom-hint'); if (h) h.textContent = bottomHint();
+  document.title = phase === 'running' ? `${fmt(remaining)} · Meditation` : 'Meditation';
+}
+
+// ---------- session ----------
+function tick() {
+  if (phase !== 'running') return;
+  remaining = Math.max(0, (endAt - performance.now()) / 1000);
+  const elapsed = sessionLength - remaining;
+  for (const b of validBells(sessionLength)) {
+    if (elapsed >= b && !rungIntervals.has(b)) { rungIntervals.add(b); audio.ringBell(settings.endBell === 'none' ? 'chime' : settings.endBell); }
+  }
+  if (remaining <= 0) { complete(); return; }
+  tickRender();
+  window.setTimeout(tick, 250);
+}
+
+async function keepAwake(on: boolean) {
+  try {
+    if (on && 'wakeLock' in navigator) wakeLock = await navigator.wakeLock.request('screen');
+    else { await wakeLock?.release(); wakeLock = null; }
+  } catch { /* not supported or refused: fine */ }
+}
+
+function begin() {
+  audio.unlock();
+  audio.setVolume(settings.volume);
+  sessionLength = settings.durationSec;
+  remaining = sessionLength;
+  rungIntervals = new Set();
+  endAt = performance.now() + remaining * 1000;
+  phase = 'running';
+  drawerOpen = false;
+  audio.ringBell(settings.startBell);
+  audio.playBackground(settings.sound);
+  void keepAwake(true);
+  render(); tick(); armIdle();
+}
+function pause() { phase = 'paused'; remaining = Math.max(0, (endAt - performance.now()) / 1000); audio.stopBackground(); render(); wake(); }
+function resume() { phase = 'running'; endAt = performance.now() + remaining * 1000; audio.playBackground(settings.sound); render(); tick(); armIdle(); }
+function complete() {
+  phase = 'complete'; remaining = 0;
+  audio.stopBackground(); audio.ringBell(settings.endBell);
+  void keepAwake(false); render(); wake();
+}
+function endEarly() {
+  phase = 'set'; audio.stopBackground(); void keepAwake(false); render(); wake();
+}
+
+// ---------- idle: controls fade out during a session ----------
+function wake() { document.body.classList.remove('idle'); armIdle(); }
+function armIdle() {
+  window.clearTimeout(idleTimer);
+  if (phase === 'running' && !drawerOpen) idleTimer = window.setTimeout(() => document.body.classList.add('idle'), 3000);
+}
+['mousemove', 'pointerdown', 'keydown', 'touchstart'].forEach(e => window.addEventListener(e, wake, { passive: true }));
+
+// ---------- wheel input ----------
+function nudge(kind: 'min' | 'sec', dir: number) {
+  if (kind === 'min') setDuration(settings.durationSec + dir * 60);
+  else {
+    let s = seconds() + dir * 5, m = minutes();
+    if (s >= 60) { s = 0; } if (s < 0) { s = 55; }
+    setDuration(m * 60 + s);
+  }
+  render();
+  app.querySelector<HTMLElement>(`[data-wheel="${kind}"]`)?.focus({ preventScroll: true });
+}
+let wheelAcc = 0;
+app.addEventListener('wheel', e => {
+  const col = (e.target as HTMLElement).closest<HTMLElement>('[data-wheel]');
+  if (!col || phase !== 'set') return;
+  e.preventDefault();
+  wheelAcc += e.deltaY;
+  if (Math.abs(wheelAcc) >= 40) { nudge(col.dataset.wheel as 'min' | 'sec', Math.sign(wheelAcc)); wheelAcc = 0; }
+}, { passive: false });
+
+let drag: { kind: 'min' | 'sec'; y: number } | null = null;
+app.addEventListener('pointerdown', e => {
+  const col = (e.target as HTMLElement).closest<HTMLElement>('[data-wheel]');
+  if (!col || phase !== 'set') return;
+  drag = { kind: col.dataset.wheel as 'min' | 'sec', y: e.clientY };
+});
+window.addEventListener('pointermove', e => {
+  if (!drag) return;
+  const dy = drag.y - e.clientY;
+  if (Math.abs(dy) >= 28) { nudge(drag.kind, dy > 0 ? 1 : -1); drag.y = e.clientY; }
+});
+window.addEventListener('pointerup', () => { drag = null; });
+
+// ---------- clicks ----------
+app.addEventListener('click', e => {
+  const el = (e.target as HTMLElement).closest<HTMLElement>('button, [data-act]');
+  if (!el) return;
+  const d = el.dataset;
+  if (d.preset) { setDuration(+d.preset * 60); render(); return; }
+  if (d.scene) { settings.scene = d.scene as SceneId; persist(); render(); return; }
+  if (d.sound) {
+    settings.sound = d.sound as SoundId; persist();
+    audio.unlock(); audio.setVolume(settings.volume);
+    if (phase === 'running') audio.playBackground(settings.sound);
+    render(); return;
+  }
+  if (d.belltab) { bellTab = d.belltab as 'start' | 'end'; render(); return; }
+  if (d.bell) {
+    const b = d.bell as BellId;
+    if (bellTab === 'start') settings.startBell = b; else settings.endBell = b;
+    persist(); audio.setVolume(settings.volume); audio.ringBell(b); render(); return;
+  }
+  if (d.removebell) { settings.intervalBells = settings.intervalBells.filter(x => x !== +d.removebell!); persist(); render(); return; }
+  switch (d.act) {
+    case 'begin': case 'again': begin(); break;
+    case 'pause': pause(); break;
+    case 'resume': resume(); break;
+    case 'end': endEarly(); break;
+    case 'done': phase = 'set'; render(); break;
+    case 'settings': drawerOpen = !drawerOpen; render(); wake(); break;
+    case 'close': drawerOpen = false; render(); wake(); break;
+    case 'bell-minus': newBellSec = Math.max(60, newBellSec - 60); render(); break;
+    case 'bell-plus': newBellSec = Math.min(MAX_MIN * 60, newBellSec + 60); render(); break;
+    case 'bell-add':
+      if (!settings.intervalBells.includes(newBellSec)) { settings.intervalBells.push(newBellSec); persist(); }
+      render(); break;
+    case 'skip': welcomeOpen = false; markWelcomed(); render(); break;
+    case 'first': welcomeOpen = false; markWelcomed(); render(); break;
+    case 'signin': void auth.signIn(); break;
+  }
+});
+
+app.addEventListener('input', e => {
+  const t = e.target as HTMLInputElement;
+  if (t.matches('[data-volume]')) { settings.volume = +t.value; audio.unlock(); audio.setVolume(settings.volume); persist(); }
+});
+
+// ---------- keyboard ----------
+window.addEventListener('keydown', e => {
+  const typing = (e.target as HTMLElement).matches?.('input, textarea');
+  if (typing) return;
+  if (welcomeOpen) { if (e.key === 'Escape' || e.key === 'Enter') { welcomeOpen = false; markWelcomed(); render(); e.preventDefault(); } return; }
+  const col = (e.target as HTMLElement).closest?.('[data-wheel]') as HTMLElement | null;
+  if (col && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) { nudge(col.dataset.wheel as 'min' | 'sec', e.key === 'ArrowUp' ? 1 : -1); e.preventDefault(); return; }
+  if (e.key === 's' || e.key === 'S') { drawerOpen = !drawerOpen; render(); return; }
+  if (e.key === 'Escape') {
+    if (drawerOpen) { drawerOpen = false; render(); return; }
+    if (phase === 'running' || phase === 'paused') {
+      const done = sessionLength - remaining;
+      if (done < 60 || window.confirm('End this session?')) endEarly();
+    }
+    return;
+  }
+  if (e.key === ' ' && (phase === 'running' || phase === 'paused')) { e.preventDefault(); phase === 'running' ? pause() : resume(); return; }
+  if (e.key === 'Enter' && (phase === 'set' || phase === 'complete') && !(e.target as HTMLElement).closest?.('button')) { begin(); }
+});
+
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && phase === 'running') void keepAwake(true);
+});
+
+render();

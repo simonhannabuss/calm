@@ -17,23 +17,35 @@ if [ -z "$DOCROOT" ] || [ ! -d "$DOCROOT" ]; then
   exit 1
 fi
 
-echo "1/3  Getting the latest code..."
+echo "1/4  Getting the latest code..."
 git pull --ff-only
 
-echo "2/3  Publishing to $DOCROOT ..."
+echo "2/4  Building the app (takes a minute)..."
+rm -rf dist
+NODE_MAJOR="$(node -p 'process.versions.node.split(".")[0]' 2>/dev/null || echo 0)"
+if [ "$NODE_MAJOR" -ge 20 ]; then
+  npm ci --no-audit --no-fund >/tmp/calm-build.log 2>&1 && npm run build >>/tmp/calm-build.log 2>&1
+else
+  # No Node on the server: build inside a temporary container (Podman), like Tools.
+  docker run --rm -v "$PWD":/app:Z -w /app docker.io/library/node:22-alpine \
+    sh -c "npm ci --no-audit --no-fund && npm run build" >/tmp/calm-build.log 2>&1
+fi || { echo "✗ The build failed. See:  tail -40 /tmp/calm-build.log"; exit 1; }
+[ -f dist/index.html ] || { echo "✗ The build made no dist/index.html. See /tmp/calm-build.log"; exit 1; }
+
+echo "3/4  Publishing to $DOCROOT ..."
 # Keep the folder's owner (the cPanel user), so the web server can read the files.
 OWNER="$(stat -c '%U:%G' "$DOCROOT")"
 if command -v rsync >/dev/null 2>&1; then
-  rsync -a --delete --exclude '.well-known' public/ "$DOCROOT"/
+  rsync -a --delete --exclude '.well-known' dist/ "$DOCROOT"/
 else
   find "$DOCROOT" -mindepth 1 -maxdepth 1 ! -name '.well-known' -exec rm -rf {} +
-  cp -a public/. "$DOCROOT"/
+  cp -a dist/. "$DOCROOT"/
 fi
 chown -R "$OWNER" "$DOCROOT"
 find "$DOCROOT" -type d -exec chmod 755 {} +
 find "$DOCROOT" -type f -exec chmod 644 {} +
 
-echo "3/3  Checking it's live..."
+echo "4/4  Checking it's live..."
 if curl -fsI "${SITE_URL:-https://calm.simonhannabuss.co.uk}" >/dev/null 2>&1; then
   echo ""
   echo "✓ Calm is live: ${SITE_URL:-https://calm.simonhannabuss.co.uk}"

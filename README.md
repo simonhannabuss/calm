@@ -2,9 +2,9 @@
 
 A quiet meditation timer: set a time, sit, and let a blurred natural scene, soft background sound and bells hold the space. Desktop first, phone later.
 
-- **Live at:** https://calm.simonhannabuss.co.uk (a holding page until the app is built)
+- **Live at:** https://calm.simonhannabuss.co.uk
 - **Designs:** Figma, *Meditation*, page **Directions**, section **Phase 4** (all screens to date)
-- **Status:** setup only. The app hasn't been built yet.
+- **Status:** version 0.1, the core timer from Phase 4 (no sign-in yet).
 
 ## How it's hosted
 
@@ -12,7 +12,7 @@ Calm lives on the same EuroVPS server as Simon's Tools, on its own subdomain:
 
 - **The website folder** (what visitors see) is the subdomain's document root. On this server cPanel puts it inside `public_html`: `/home/CPANELUSER/public_html/calm.simonhannabuss.co.uk`. cPanel creates it when you add the subdomain.
 - **The code** is cloned to `/opt/calm`, outside the website folder, just like Tools in `/opt/tools`.
-- **`update.sh`** gets the latest code from GitHub and copies the website files (the `public/` folder for now) into the website folder.
+- **`update.sh`** gets the latest code from GitHub, builds the app and copies the result (`dist/`) into the website folder. If the server has no Node.js, it builds inside a temporary Podman container, the same way Tools is built.
 
 This repository is **public**. Never commit passwords, keys or server settings. `.env` is ignored by git for that reason, and it's the only place server settings go.
 
@@ -49,7 +49,7 @@ chmod +x update.sh
 ./update.sh
 ```
 
-Open **https://calm.simonhannabuss.co.uk**: you should see the holding page.
+Open **https://calm.simonhannabuss.co.uk**: you should see the welcome screen.
 
 > **Finding the folder for DOCROOT:** `ls -d /home/*/public_html/calm.simonhannabuss.co.uk` prints it.
 
@@ -67,19 +67,50 @@ You don't need this to run the site, only to edit files on your own computer.
 ```bash
 git clone https://github.com/simonhannabuss/calm.git
 cd calm
+npm install
+npm run dev          # opens on http://localhost:5173
 # edit, then:
 git add -A && git commit -m "What changed" && git push
 ```
 
 Then run `/opt/calm/update.sh` on the server.
 
-## Later
+## What's in version 0.1
 
-- **The app:** the session screens (setting the time, running, paused, complete), settings, and first-visit welcome from Phase 4. When there's a build step, `update.sh` will build the site in a container first (the same way Tools is built) and publish the result.
-- **Sign-in (undecided):** possibly one account shared with Tools and Saorsa. Calm will work without an account either way, with settings saved on the device. See *Shared sign-in* below.
+| Area | Status |
+|---|---|
+| First-visit welcome (4.7a), shown once, with Skip to timer | ✅ |
+| Setting the time: scroll, drag or arrow keys on the numbers, quick timers 5 min to 1 hour | ✅ |
+| Session running with pause button, progress line and interval bell marks; paused; session complete | ✅ |
+| Settings drawer (4.5): scenes, background sound with volume, start/end bells with preview, interval bells at set times | ✅ |
+| Controls and cursor fade out after 3 seconds during a session; screen kept awake | ✅ |
+| Keyboard: Enter begin, Space pause/resume, Esc end (asks after 1 minute), S settings | ✅ |
+| Settings saved on this device; works without an account | ✅ |
+| Phone layout: settings become a bottom sheet | ✅ |
+| Sounds and bells are generated in the browser (placeholders until real recordings are added) | ⏳ |
+| Ocean, Meadow and Lake at dusk scenes are colour gradients until real blurred footage is chosen | ⏳ |
+| Sign-in | ⏳ not connected (see below) |
 
-### Shared sign-in (notes, not decided)
+## How it's laid out
 
-- Tools (simonhannabuss.co.uk/tools) and Calm (calm.simonhannabuss.co.uk) are on the same parent domain, so they *could* share one sign-in cookie.
-- Saorsa is on a different domain (saorsa.space, PocketBase). Sharing with it needs one service that all three sign in through (single sign-on), rather than a shared cookie.
-- Nothing in this setup has to change to allow either option later.
+```
+index.html          the page
+src/main.ts         screens, timer and controls
+src/settings.ts     the options and saving them on the device
+src/audio.ts        bells and background sounds (Web Audio)
+src/auth.ts         sign-in, switched off until a provider is chosen
+src/styles.css      the look (Phase 4)
+src/assets/         scene photos
+public/             files copied as they are (favicon)
+```
+
+## Sign-in (not decided)
+
+- Calm works fully without an account. Settings are saved on the device.
+- Sign-in may later be shared with **Saorsa** (saorsa.space, PocketBase), or Calm may get its own. It will **not** be shared with Simon's Tools, which is a private admin area.
+- Saorsa is on a different domain, so sharing would mean signing in through one service that both use (single sign-on), not a shared cookie.
+- `src/auth.ts` is where the provider goes. The Sign in button and the sign-in screens from Phase 4 only appear once it's switched on.
+
+## Adding real sounds later
+
+Put loops in `public/sounds/` (for example `ocean.mp3`) and change `playBackground` in `src/audio.ts` to play them. The bells can be swapped the same way in `ringBell`.
