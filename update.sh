@@ -17,8 +17,12 @@ if [ -z "$DOCROOT" ] || [ ! -d "$DOCROOT" ]; then
   exit 1
 fi
 
-echo "1/4  Getting the latest code..."
-git pull --ff-only
+if [ "$CALM_UPDATED" != "1" ]; then
+  echo "1/4  Getting the latest code..."
+  git pull --ff-only
+  # Run the freshly pulled copy of this script, in case it changed.
+  CALM_UPDATED=1 exec "$0" "$@"
+fi
 
 echo "2/4  Building the app (takes a minute)..."
 rm -rf dist
