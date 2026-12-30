@@ -63,32 +63,29 @@ const esc = (s: string) => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;
 const minutes = () => Math.floor(settings.durationSec / 60);
 const seconds = () => settings.durationSec % 60;
 function setDuration(sec: number) {
-  settings.durationSec = Math.max(5, Math.min(MAX_MIN * 60 + 55, sec));
+  settings.durationSec = Math.max(0, Math.min(MAX_MIN * 60 + 55, sec));
   persist();
 }
 function persist() { saveSettings(settings); }
 const validBells = (len: number) => [...settings.intervalBells].filter(b => b > 0 && b < len).sort((a, b) => a - b);
 
 // ---------- views ----------
+const digits = (n: number) => String(n).padStart(2, '0').split('').map(c => `<i>${c}</i>`).join('');
+const SETTINGS_ICON = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>';
+
 function wheelColumn(kind: 'min' | 'sec'): string {
   const cur = kind === 'min' ? minutes() : seconds();
-  const step = kind === 'min' ? 1 : 5;
-  const max = kind === 'min' ? MAX_MIN : 55;
-  const wrap = (v: number) => kind === 'min' ? v : ((v % 60) + 60) % 60;
-  const at = (d: number) => { const v = wrap(cur + d * step); return v < 0 || v > max ? '' : String(v).padStart(2, '0'); };
   return `
-    <div class="wheel-col" data-wheel="${kind}" tabindex="0" role="spinbutton"
-      aria-label="${kind === 'min' ? 'Minutes' : 'Seconds'}" aria-valuenow="${cur}" aria-valuemin="0" aria-valuemax="${max}">
-      <span class="ghost g2">${at(-2)}</span><span class="ghost g1">${at(-1)}</span>
-      <span class="digits">${String(cur).padStart(2, '0')}</span>
-      <span class="ghost g1">${at(1)}</span><span class="ghost g2">${at(2)}</span>
+    <div class="wheel-col wheel-${kind}" data-wheel="${kind}" tabindex="0" role="spinbutton"
+      aria-label="${kind === 'min' ? 'Minutes' : 'Seconds'}" aria-valuenow="${cur}" aria-valuemin="0" aria-valuemax="${kind === 'min' ? MAX_MIN : 55}">
+      ${'<span class="w-item"></span>'.repeat(7)}
     </div>`;
 }
 
 function topBar(): string {
-  const signIn = auth.enabled ? `<button class="btn btn-ghost" data-act="signin">Sign in</button>` : '';
+  const signIn = auth.enabled ? `<button class="btn btn-cta btn-top" data-act="signin">Sign in</button>` : '';
   return `<header class="top">${signIn}
-    <button class="btn btn-ghost" data-act="settings" aria-expanded="${drawerOpen}">Settings <kbd>S</kbd></button></header>`;
+    <button class="icon-btn" data-act="settings" aria-label="Settings" title="Settings (S)" aria-expanded="${drawerOpen}">${SETTINGS_ICON}</button></header>`;
 }
 
 function progress(len: number, elapsed: number): string {
@@ -98,32 +95,39 @@ function progress(len: number, elapsed: number): string {
     <div class="now" style="left:${pct}%"></div>${marks}</div>`;
 }
 
-function stage(): string {
+// Each screen has three parts. The middle (the time) never moves:
+// the parts above and below are positioned off it, so changing them
+// can't push the time or the buttons around.
+function stage(): { above: string; center: string; below: string } {
   if (phase === 'set') {
-    return `
-      <p class="hint top-hint">Scroll or drag the numbers to set the time</p>
-      <div class="wheel">${wheelColumn('min')}<span class="colon">:</span>${wheelColumn('sec')}</div>
-      <div class="chips presets">${PRESETS.map(p => `<button class="chip ${settings.durationSec === p * 60 ? 'on' : ''}" data-preset="${p}">${p === 60 ? '1 hour' : p + ' min'}</button>`).join('')}</div>
-      <button class="btn btn-cta" data-act="begin">Begin</button>`;
+    return {
+      above: `<p class="hint">Scroll or drag the numbers to set the time</p>`,
+      center: `<div class="clock wheel">${wheelColumn('min')}<span class="colon">:</span>${wheelColumn('sec')}</div>`,
+      below: `<div class="chips presets">${PRESETS.map(p => `<button class="chip ${settings.durationSec === p * 60 ? 'on' : ''}" data-preset="${p}">${p === 60 ? '1 hour' : p + ' min'}</button>`).join('')}</div>
+        <button class="btn btn-cta" data-act="begin">Begin</button>`,
+    };
   }
   if (phase === 'complete') {
     const bells = validBells(sessionLength).length;
     const summary = [label(SCENES, settings.scene), label(SOUNDS, settings.sound), bells ? `${bells} interval bell${bells > 1 ? 's' : ''}` : '']
       .filter(Boolean).join('  ·  ');
     const mins = Math.round(sessionLength / 60);
-    return `
-      <p class="eyebrow">Session complete</p>
-      <h1 class="duration">${mins >= 1 ? `${mins} minute${mins === 1 ? '' : 's'}` : `${sessionLength} seconds`}</h1>
-      <p class="summary">${esc(summary)}</p>
-      <div class="row"><button class="btn btn-cta" data-act="again">Begin again</button><button class="btn btn-ghost" data-act="done">Done</button></div>`;
+    return {
+      above: `<p class="eyebrow">Session complete</p>`,
+      center: `<h1 class="duration">${mins >= 1 ? `${mins} minute${mins === 1 ? '' : 's'}` : `${sessionLength} seconds`}</h1>`,
+      below: `<p class="summary">${esc(summary)}</p>
+        <div class="row"><button class="btn btn-cta" data-act="again">Begin again</button><button class="btn btn-alt" data-act="done">Done</button></div>`,
+    };
   }
   const paused = phase === 'paused';
-  return `
-    ${paused ? '<p class="eyebrow">Paused</p>' : ''}
-    <div class="time ${paused ? 'dim' : ''}" role="timer" aria-live="off">${fmt(remaining)}</div>
-    <button class="round ${paused ? 'resume' : ''}" data-act="${paused ? 'resume' : 'pause'}" aria-label="${paused ? 'Resume' : 'Pause'}">${paused ? PLAY : PAUSE}</button>
-    <p class="round-label">${paused ? 'Resume' : 'Pause'}</p>
-    ${paused ? '<button class="btn btn-quiet" data-act="end">End session</button>' : ''}`;
+  const [mm, ss] = fmt(remaining).split(':');
+  return {
+    above: paused ? '<p class="eyebrow">Paused</p>' : '',
+    center: `<div class="clock time ${paused ? 'dim' : ''}" role="timer"><span class="mm">${digits(+mm)}</span><span class="colon">:</span><span class="ss">${digits(+ss)}</span></div>`,
+    below: `<button class="round ${paused ? 'resume' : ''}" data-act="${paused ? 'resume' : 'pause'}" aria-label="${paused ? 'Resume' : 'Pause'}">${paused ? PLAY : PAUSE}</button>
+      <p class="round-label">${paused ? 'Resume' : 'Pause'}</p>
+      ${paused ? '<button class="btn btn-alt" data-act="end">End session</button>' : ''}`,
+  };
 }
 
 function bottomHint(): string {
@@ -155,7 +159,7 @@ function drawer(): string {
       <section><div class="section-head"><h3>Bells</h3>
         <div class="toggle" role="tablist">${(['start', 'end'] as const).map(t => `<button role="tab" aria-selected="${bellTab === t}" class="${bellTab === t ? 'on' : ''}" data-belltab="${t}">${t === 'start' ? 'Start' : 'End'}</button>`).join('')}</div></div>
         <div class="bells">${BELLS.map(b => `<button class="bell bell-${b.id} ${bellSel === b.id ? 'on' : ''}" data-bell="${b.id}" aria-pressed="${bellSel === b.id}">
-          <span class="pic">${icon(b.id, 28)}</span><span>${b.label}</span></button>`).join('')}</div>
+          <span class="pic">${icon(b.id, 28)}${bellSel === b.id && b.id !== 'none' ? '<em class="preview">▶ Preview</em>' : ''}</span><span>${b.label}</span></button>`).join('')}</div>
         <p class="note">Tap a bell to choose it and hear it.</p></section>
       <section><h3>Interval bells</h3>
         <div class="ring-at">Ring at
@@ -173,7 +177,7 @@ function welcome(): string {
   if (!welcomeOpen) return '';
   return `
   <div class="welcome" role="dialog" aria-modal="true" aria-labelledby="welcome-title">
-    <button class="btn btn-ghost skip" data-act="skip">Skip to timer →</button>
+    <button class="btn btn-cta btn-top skip" data-act="skip">Skip to timer →</button>
     <h1 id="welcome-title">Meditation</h1>
     <p class="lede">A quiet timer with a little nature around it.</p>
     <ul class="nature">${[['forest', 'Forest'], ['ocean', 'Ocean'], ['birdsong', 'Birdsong'], ['wind', 'Light wind'], ['rain', 'Rain']]
@@ -189,22 +193,26 @@ function welcome(): string {
 function render() {
   const elapsed = phase === 'set' ? 0 : sessionLength - remaining;
   const len = phase === 'set' ? settings.durationSec : sessionLength;
+  const v = stage();
   document.body.dataset.phase = phase;
   app.innerHTML = `
     <div class="scene" aria-hidden="true"><div class="scene-img" style="background-image:${SCENE_BG[settings.scene]}"></div><div class="shade"></div><div class="glow"></div></div>
     ${topBar()}
-    <main class="stage">${stage()}</main>
+    <main class="stage"><div class="core"><div class="above">${v.above}</div>${v.center}<div class="below">${v.below}</div></div></main>
     ${phase === 'set' ? '' : progress(len, elapsed)}
     <p class="hint bottom-hint">${bottomHint()}</p>
     ${drawer()}
     ${welcome()}`;
   document.body.classList.toggle('drawer-open', drawerOpen);
+  if (phase === 'set') { layoutWheel('min'); layoutWheel('sec'); }
 }
 
 function tickRender() {
-  // light update while running, so animations aren't restarted every second
-  const t = app.querySelector('.time');
-  if (t) t.textContent = fmt(remaining);
+  // light update while running, so nothing is rebuilt every second
+  const [mm, ss] = fmt(remaining).split(':');
+  const m = app.querySelector('.time .mm'), sc = app.querySelector('.time .ss');
+  if (m && m.textContent !== mm) m.innerHTML = digits(+mm);
+  if (sc && sc.textContent !== ss) sc.innerHTML = digits(+ss);
   const len = sessionLength, elapsed = len - remaining, pct = Math.min(100, (elapsed / len) * 100);
   app.querySelector<HTMLElement>('.elapsed')?.style.setProperty('width', pct + '%');
   app.querySelector<HTMLElement>('.now')?.style.setProperty('left', pct + '%');
@@ -233,6 +241,7 @@ async function keepAwake(on: boolean) {
 }
 
 function begin() {
+  if (settings.durationSec < 5) return;
   audio.unlock();
   audio.setVolume(settings.volume);
   sessionLength = settings.durationSec;
@@ -254,7 +263,7 @@ function complete() {
   void keepAwake(false); render(); wake();
 }
 function endEarly() {
-  phase = 'set'; audio.stopBackground(); void keepAwake(false); render(); wake();
+  phase = 'set'; setWheel(settings.durationSec, true); audio.stopBackground(); void keepAwake(false); render(); wake();
 }
 
 // ---------- idle: controls fade out during a session ----------
@@ -265,45 +274,136 @@ function armIdle() {
 }
 ['mousemove', 'pointerdown', 'keydown', 'touchstart'].forEach(e => window.addEventListener(e, wake, { passive: true }));
 
-// ---------- wheel input ----------
-function nudge(kind: 'min' | 'sec', dir: number) {
-  if (kind === 'min') setDuration(settings.durationSec + dir * 60);
-  else {
-    let s = seconds() + dir * 5, m = minutes();
-    if (s >= 60) { s = 0; } if (s < 0) { s = 55; }
-    setDuration(m * 60 + s);
+// ---------- wheel: soft, continuous scrolling ----------
+// Positions are in "steps" (1 minute, or 5 seconds). The wheel eases towards
+// its target every frame, follows a drag directly, and settles on the nearest
+// value when you let go.
+type Col = 'min' | 'sec';
+const target: Record<Col, number> = { min: minutes(), sec: seconds() / 5 };
+const pos: Record<Col, number> = { ...target };
+let dragging: { kind: Col; startY: number; startPos: number; id: number } | null = null;
+let settleTimer: number | undefined;
+let raf = 0;
+
+const clampMin = (v: number) => Math.max(0, Math.min(MAX_MIN, v));
+const secOf = (step: number) => ((Math.round(step) % 12) + 12) % 12 * 5;
+
+function bigFont(col: HTMLElement) { return parseFloat(getComputedStyle(col).fontSize) || 150; }
+function curve(d: number) { const a = Math.abs(d); const f = a <= 1 ? a * 0.72 : 0.72 + (a - 1) * 0.42; return Math.sign(d) * f; }
+function scaleAt(a: number) { return a <= 1 ? 1 - a * 0.68 : a <= 2 ? 0.32 - (a - 1) * 0.12 : Math.max(0.1, 0.2 - (a - 2) * 0.1); }
+function opacityAt(a: number) { return a <= 1 ? 1 - a * 0.58 : a <= 2 ? 0.42 - (a - 1) * 0.22 : Math.max(0, 0.2 - (a - 2) * 0.35); }
+
+function layoutWheel(kind: Col) {
+  const col = app.querySelector<HTMLElement>(`[data-wheel="${kind}"]`);
+  if (!col) return;
+  const F = bigFont(col), p = pos[kind], base = Math.round(p);
+  const items = col.children;
+  for (let i = 0; i < items.length; i++) {
+    const el = items[i] as HTMLElement;
+    const step = base + (i - 3), d = step - p, a = Math.abs(d);
+    const outside = kind === 'min' && (step < 0 || step > MAX_MIN);
+    if (outside || a > 2.7) { el.style.opacity = '0'; continue; }
+    const value = kind === 'min' ? step : secOf(step);
+    const text = String(value).padStart(2, '0');
+    if (el.dataset.v !== text) { el.dataset.v = text; el.innerHTML = digits(value); }
+    el.classList.toggle('ghosty', a > 0.5);
+    el.style.opacity = String(opacityAt(a));
+    el.style.transform = `translate(-50%, -50%) translateY(${(curve(d) * F).toFixed(2)}px) scale(${scaleAt(a).toFixed(3)})`;
   }
-  render();
-  app.querySelector<HTMLElement>(`[data-wheel="${kind}"]`)?.focus({ preventScroll: true });
+  // the minutes column grows leftwards for 100+ minutes, so the colon never moves
+  if (kind === 'min') col.style.width = (Math.round(clampMin(p)) >= 100 ? 1.74 : 1.16) + 'em';
 }
-let wheelAcc = 0;
+
+function commitWheel() {
+  const m = clampMin(Math.round(target.min));
+  const sec = secOf(target.sec);
+  const before = settings.durationSec;
+  settings.durationSec = m * 60 + sec;
+  if (settings.durationSec !== before) {
+    persist();
+    app.querySelectorAll<HTMLElement>('[data-preset]').forEach(b => b.classList.toggle('on', +b.dataset.preset! * 60 === settings.durationSec));
+    app.querySelector('[data-wheel="min"]')?.setAttribute('aria-valuenow', String(m));
+    app.querySelector('[data-wheel="sec"]')?.setAttribute('aria-valuenow', String(sec));
+  }
+}
+
+function animate() {
+  let moving = false;
+  for (const k of ['min', 'sec'] as Col[]) {
+    if (dragging?.kind !== k) {
+      const diff = target[k] - pos[k];
+      if (Math.abs(diff) > 0.0015) { pos[k] += diff * 0.16; moving = true; } else pos[k] = target[k];
+    }
+    layoutWheel(k);
+  }
+  raf = moving || dragging ? requestAnimationFrame(animate) : 0;
+}
+function kick() { if (!raf) raf = requestAnimationFrame(animate); }
+
+function setWheel(sec: number, instant = false) {
+  target.min = Math.floor(sec / 60);
+  // keep the seconds wheel turning the short way round
+  const want = (sec % 60) / 5, cur = target.sec;
+  target.sec = cur + ((((want - cur) % 12) + 18) % 12 - 6);
+  if (instant) { pos.min = target.min; pos.sec = target.sec; }
+  commitWheel(); kick();
+}
+
+function settleSoon() {
+  window.clearTimeout(settleTimer);
+  settleTimer = window.setTimeout(() => {
+    target.min = clampMin(Math.round(target.min));
+    target.sec = Math.round(target.sec);
+    commitWheel(); kick();
+  }, 140);
+}
+
 app.addEventListener('wheel', e => {
   const col = (e.target as HTMLElement).closest<HTMLElement>('[data-wheel]');
   if (!col || phase !== 'set') return;
   e.preventDefault();
-  wheelAcc += e.deltaY;
-  if (Math.abs(wheelAcc) >= 40) { nudge(col.dataset.wheel as 'min' | 'sec', Math.sign(wheelAcc)); wheelAcc = 0; }
+  const k = col.dataset.wheel as Col;
+  const step = e.deltaMode === 1 ? e.deltaY / 3 : e.deltaY / 90; // lines or pixels
+  target[k] = k === 'min' ? clampMin(target[k] + step) : target[k] + step;
+  commitWheel(); kick(); settleSoon();
 }, { passive: false });
 
-let drag: { kind: 'min' | 'sec'; y: number } | null = null;
 app.addEventListener('pointerdown', e => {
   const col = (e.target as HTMLElement).closest<HTMLElement>('[data-wheel]');
   if (!col || phase !== 'set') return;
-  drag = { kind: col.dataset.wheel as 'min' | 'sec', y: e.clientY };
+  const k = col.dataset.wheel as Col;
+  dragging = { kind: k, startY: e.clientY, startPos: pos[k], id: e.pointerId };
+  col.setPointerCapture(e.pointerId);
+  kick();
 });
 window.addEventListener('pointermove', e => {
-  if (!drag) return;
-  const dy = drag.y - e.clientY;
-  if (Math.abs(dy) >= 28) { nudge(drag.kind, dy > 0 ? 1 : -1); drag.y = e.clientY; }
+  if (!dragging || e.pointerId !== dragging.id) return;
+  const col = app.querySelector<HTMLElement>(`[data-wheel="${dragging.kind}"]`);
+  const row = (col ? bigFont(col) : 150) * 0.42;
+  let p = dragging.startPos + (dragging.startY - e.clientY) / row;
+  if (dragging.kind === 'min') p = clampMin(p);
+  pos[dragging.kind] = target[dragging.kind] = p;
+  commitWheel();
 });
-window.addEventListener('pointerup', () => { drag = null; });
+window.addEventListener('pointerup', e => {
+  if (!dragging || e.pointerId !== dragging.id) return;
+  const k = dragging.kind;
+  dragging = null;
+  target[k] = k === 'min' ? clampMin(Math.round(target[k])) : Math.round(target[k]);
+  commitWheel(); kick();
+});
+
+function nudge(kind: Col, dir: number) {
+  target[kind] = kind === 'min' ? clampMin(Math.round(target[kind]) + dir) : Math.round(target[kind]) + dir;
+  commitWheel(); kick();
+}
 
 // ---------- clicks ----------
 app.addEventListener('click', e => {
   const el = (e.target as HTMLElement).closest<HTMLElement>('button, [data-act]');
   if (!el) return;
   const d = el.dataset;
-  if (d.preset) { setDuration(+d.preset * 60); render(); return; }
+  if (d.preset) { setWheel(+d.preset * 60); return; }
   if (d.scene) { settings.scene = d.scene as SceneId; persist(); render(); return; }
   if (d.sound) {
     settings.sound = d.sound as SoundId; persist();
@@ -323,7 +423,7 @@ app.addEventListener('click', e => {
     case 'pause': pause(); break;
     case 'resume': resume(); break;
     case 'end': endEarly(); break;
-    case 'done': phase = 'set'; render(); break;
+    case 'done': phase = 'set'; setWheel(settings.durationSec, true); render(); break;
     case 'settings': drawerOpen = !drawerOpen; render(); wake(); break;
     case 'close': drawerOpen = false; render(); wake(); break;
     case 'bell-minus': newBellSec = Math.max(60, newBellSec - 60); render(); break;
@@ -348,7 +448,7 @@ window.addEventListener('keydown', e => {
   if (typing) return;
   if (welcomeOpen) { if (e.key === 'Escape' || e.key === 'Enter') { welcomeOpen = false; markWelcomed(); render(); e.preventDefault(); } return; }
   const col = (e.target as HTMLElement).closest?.('[data-wheel]') as HTMLElement | null;
-  if (col && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) { nudge(col.dataset.wheel as 'min' | 'sec', e.key === 'ArrowUp' ? 1 : -1); e.preventDefault(); return; }
+  if (col && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) { nudge(col.dataset.wheel as Col, e.key === 'ArrowUp' ? 1 : -1); e.preventDefault(); return; }
   if (e.key === 's' || e.key === 'S') { drawerOpen = !drawerOpen; render(); return; }
   if (e.key === 'Escape') {
     if (drawerOpen) { drawerOpen = false; render(); return; }
