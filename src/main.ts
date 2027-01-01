@@ -101,7 +101,7 @@ function progress(len: number, elapsed: number): string {
 function stage(): { above: string; center: string; below: string } {
   if (phase === 'set') {
     return {
-      above: `<p class="hint">Scroll or drag the numbers to set the time</p>`,
+      above: `<p class="hint">${canHover ? 'Point above or below the numbers, or scroll, to set the time' : 'Drag the numbers to set the time'}</p>`,
       center: `<div class="clock wheel">${wheelColumn('hr')}<span class="colon">:</span>${wheelColumn('min')}<span class="colon">:</span>${wheelColumn('sec')}</div>`,
       below: `<div class="chips presets">${PRESETS.map(p => `<button class="chip ${settings.durationSec === p * 60 ? 'on' : ''}" data-preset="${p}">${p === 60 ? '1 hour' : p + ' min'}</button>`).join('')}</div>
         <button class="btn btn-cta" data-act="begin">Begin</button>`,
@@ -138,7 +138,7 @@ function bottomHint(): string {
   }
   if (phase === 'paused') return 'Space to resume · Esc to end';
   if (phase === 'complete') return 'The end bell has rung. Take a moment before you move on.';
-  return 'Press Enter to begin · S for settings';
+  return canHover ? 'Point above or below a number to roll it · Press Enter to begin · S for settings' : 'Press Enter to begin · S for settings';
 }
 
 function intervalChips(): string {
@@ -172,6 +172,8 @@ function drawer(): string {
           <button class="btn-add" data-act="bell-add">Add</button></div>
         <div class="chips intervals">${intervalChips()}</div>      </section>
     </div>
+    <div class="sheet-foot"><span class="note">Changes are saved as you go.</span>
+      <button class="icon-btn done" data-act="close" aria-label="Save and close settings" title="Save and close"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button></div>
     <button class="handle" data-act="close" aria-label="Close settings"></button>`;
 }
 
@@ -406,6 +408,7 @@ async function keepAwake(on: boolean) {
 
 function begin() {
   if (settings.durationSec < 5) return;
+  if (drawerOpen) setDrawer(false); // start with whatever was just picked
   audio.unlock();
   audio.setVolume(settings.volume);
   sessionLength = settings.durationSec;
@@ -492,16 +495,25 @@ function commitWheel() {
   }
 }
 
-function animate() {
+let lastFrame = 0;
+function animate(t: number) {
   let moving = false;
+  const dt = lastFrame ? Math.min(0.05, (t - lastFrame) / 1000) : 0.016;
+  lastFrame = t;
+  if (scrub && scrub.speed !== 0) {
+    target[scrub.kind] = limit(scrub.kind, target[scrub.kind] + scrub.speed * dt);
+    pos[scrub.kind] = target[scrub.kind];
+    commitWheel(); moving = true;
+  }
   for (const k of COLS) {
-    if (dragging?.kind !== k) {
+    if (dragging?.kind !== k && scrub?.kind !== k) {
       const diff = target[k] - pos[k];
       if (Math.abs(diff) > 0.0015) { pos[k] += diff * 0.16; moving = true; } else pos[k] = target[k];
     }
     layoutWheel(k);
   }
-  raf = moving || dragging ? requestAnimationFrame(animate) : 0;
+  raf = moving || dragging || scrub ? requestAnimationFrame(animate) : 0;
+  if (!raf) lastFrame = 0;
 }
 function kick() { if (!raf) raf = requestAnimationFrame(animate); }
 
@@ -553,9 +565,43 @@ app.addEventListener('wheel', e => {
   commitWheel(); kick(); settleSoon();
 }, { passive: false });
 
+// Desktop: hover above a number to roll it back, below to roll it on.
+// The further from the number you point, the faster it goes. Phones and
+// tablets keep drag and swipe.
+const canHover = window.matchMedia('(hover: hover) and (pointer: fine)').matches;
+let scrub: { kind: Col; speed: number } | null = null;
+function endScrub() {
+  if (!scrub) return;
+  const k = scrub.kind; scrub = null;
+  target[k] = limit(k, Math.round(target[k])); pos[k] = target[k] - 0.0001;
+  commitWheel(); kick();
+}
+app.addEventListener('pointermove', e => {
+  if (!canHover || phase !== 'set' || dragging || drawerOpen) { endScrub(); return; }
+  const col = (e.target as HTMLElement).closest<HTMLElement>('[data-wheel]');
+  if (!col) { endScrub(); return; }
+  const k = col.dataset.wheel as Col;
+  const r = col.getBoundingClientRect(), F = bigFont(col);
+  const d = (e.clientY - (r.top + r.height / 2)) / F; // in number-heights; negative = above
+  const a = Math.abs(d);
+  const dead = 0.45;
+  const speed = a <= dead ? 0 : Math.sign(d) * (1 + 16 * Math.pow(Math.min(1, (a - dead) / 0.6), 1.7)); // steps per second
+  if (scrub && scrub.kind !== k) endScrub();
+  if (speed === 0) { if (scrub) endScrub(); col.classList.remove('scrubbing'); return; }
+  col.classList.add('scrubbing');
+  scrub = { kind: k, speed };
+  kick();
+});
+app.addEventListener('pointerleave', endScrub);
+document.addEventListener('pointerout', e => {
+  const from = (e.target as HTMLElement).closest?.('[data-wheel]');
+  if (from && !from.contains(e.relatedTarget as Node)) { from.classList.remove('scrubbing'); endScrub(); }
+});
+
 app.addEventListener('pointerdown', e => {
   const col = (e.target as HTMLElement).closest<HTMLElement>('[data-wheel]');
   if (!col || phase !== 'set') return;
+  endScrub();
   const k = col.dataset.wheel as Col;
   dragging = { kind: k, startY: e.clientY, startPos: pos[k], id: e.pointerId };
   col.setPointerCapture(e.pointerId);
