@@ -103,8 +103,8 @@ function stage(): { above: string; center: string; below: string } {
     return {
       above: `<p class="hint">${canHover ? 'Point above or below the numbers, or scroll, to set the time' : 'Drag the numbers to set the time'}</p>`,
       center: `<div class="clock wheel">${wheelColumn('hr')}<span class="colon">:</span>${wheelColumn('min')}<span class="colon">:</span>${wheelColumn('sec')}</div>`,
-      below: `<div class="chips presets">${PRESETS.map(p => `<button class="chip ${settings.durationSec === p * 60 ? 'on' : ''}" data-preset="${p}">${p === 60 ? '1 hour' : p + ' min'}</button>`).join('')}</div>
-        <button class="btn btn-cta" data-act="begin">Begin</button>`,
+      below: `<button class="btn btn-cta" data-act="begin">Begin</button>
+        <div class="chips presets" aria-label="Quick times">${PRESETS.map(p => `<button class="chip ${settings.durationSec === p * 60 ? 'on' : ''}" data-preset="${p}">${p === 60 ? '1 hour' : p + ' min'}</button>`).join('')}</div>`,
     };
   }
   if (phase === 'complete') {
@@ -172,9 +172,7 @@ function drawer(): string {
           <button class="btn-add" data-act="bell-add">Add</button></div>
         <div class="chips intervals">${intervalChips()}</div>      </section>
     </div>
-    <div class="sheet-foot"><span class="note">Changes are saved as you go.</span>
-      <button class="icon-btn done" data-act="close" aria-label="Save and close settings" title="Save and close"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button></div>
-    <button class="handle" data-act="close" aria-label="Close settings"></button>`;
+    <p class="note sheet-note">Changes are saved as you go.</p>`;
 }
 
 function welcome(): string {
@@ -223,6 +221,7 @@ function buildShell() {
     <div class="progress-wrap"></div>
     <p class="hint bottom-hint"></p>
     <aside class="drawer" aria-label="Settings" aria-hidden="true" inert>${drawer()}</aside>
+    <button class="icon-btn sheet-done" data-act="close" aria-label="Save and close settings" title="Save and close" tabindex="-1"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
     <div class="welcome" role="dialog" aria-modal="true" aria-labelledby="welcome-title" hidden></div>`;
 }
 
@@ -346,6 +345,9 @@ function setDrawer(open: boolean) {
   else { d.inert = true; d.setAttribute('aria-hidden', 'true'); }
   d.classList.toggle('open', open);
   document.body.classList.toggle('drawer-open', open);
+  const done = app.querySelector<HTMLElement>('.sheet-done')!;
+  done.tabIndex = open ? 0 : -1;
+  placeDone();
   app.querySelector('[data-act="settings"]')?.setAttribute('aria-expanded', String(open));
   afterStage();
   const last = core.getBoundingClientRect();
@@ -355,6 +357,15 @@ function setDrawer(open: boolean) {
   void play(core, [{ transform: `translate(${dx}px, ${dy}px) scale(${sc})` }, { transform: 'none' }], 520);
   wake();
 }
+
+// The save-and-close arrow sits just outside the sheet, under its corner
+function placeDone() {
+  const d = app.querySelector<HTMLElement>('.drawer'), done = app.querySelector<HTMLElement>('.sheet-done');
+  if (!d || !done) return;
+  const bottom = d.offsetTop + d.offsetHeight + 14;
+  done.style.setProperty('--done-top', Math.min(bottom, window.innerHeight - 64) + 'px');
+}
+window.addEventListener('resize', placeDone);
 
 // Update choices in place, so selections ease in rather than flash
 function refreshDrawer() {
