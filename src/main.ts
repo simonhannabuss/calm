@@ -82,7 +82,7 @@ const clockHTML = (sec: number, extra = '') => {
 };
 
 function topBar(): string {
-  const signIn = auth.enabled ? `<button class="btn btn-cta btn-top" data-act="signin">Sign in</button>` : '';
+  const signIn = auth.enabled ? `<button class="btn btn-cta btn-top btn-solidish" data-act="signin">Sign in</button>` : '';
   return `<header class="top">${signIn}
     <button class="icon-btn" data-act="settings" aria-label="Settings" title="Settings (S)" aria-expanded="${drawerOpen}">${SETTINGS_ICON}</button></header>`;
 }
@@ -121,8 +121,8 @@ function stage(): { above: string; center: string; below: string } {
   const paused = phase === 'paused';
   return {
     above: paused ? '<p class="eyebrow">Paused</p>' : '',
-    center: `<div class="clock-wrap ${settings.hideTime ? 'hide-time' : ''}">${clockHTML(remaining, paused ? 'dim' : '')}
-      <button class="eye" data-act="eye" aria-pressed="${settings.hideTime}" aria-label="${settings.hideTime ? 'Show the time' : 'Hide the time'}" title="${settings.hideTime ? 'Show the time' : 'Hide the time'} (H)">${settings.hideTime ? EYE_CLOSED : EYE_OPEN}</button></div>`,
+    center: `<div class="clock-wrap ${settings.hideTime ? 'hide-time' : ''}"><div class="clock-box">${clockHTML(remaining, paused ? 'dim' : '')}
+      <button class="eye" data-act="eye" aria-pressed="${settings.hideTime}" aria-label="${settings.hideTime ? 'Show the time' : 'Hide the time'}" title="${settings.hideTime ? 'Show the time' : 'Hide the time'} (H)">${settings.hideTime ? EYE_CLOSED : EYE_OPEN}</button></div></div>`,
     below: `<button class="round ${paused ? 'resume' : ''}" data-act="${paused ? 'resume' : 'pause'}" aria-label="${paused ? 'Resume' : 'Pause'}">${paused ? PLAY : PAUSE}</button>
       <p class="round-label">${paused ? 'Resume' : 'Pause'}</p>
       ${paused ? '<button class="btn btn-alt" data-act="end">End session</button>' : ''}`,
@@ -178,7 +178,7 @@ function welcome(): string {
   if (!welcomeOpen) return '';
   return `
   <div class="welcome-inner">
-    <button class="btn btn-cta btn-top skip" data-act="skip">Skip to timer →</button>
+    <button class="btn btn-cta btn-top btn-solidish skip" data-act="skip">Skip to timer →</button>
     <h1 id="welcome-title">Meditation</h1>
     <p class="lede">A quiet timer with a little nature around it.</p>
     <ul class="nature">${[['forest', 'Forest'], ['ocean', 'Ocean'], ['birdsong', 'Birdsong'], ['wind', 'Light wind'], ['rain', 'Rain']]
@@ -202,11 +202,14 @@ let shownScene: SceneId | null = null;
 let sceneFront = 0;
 let stageToken = 0;
 
-function play(el: Element | null, frames: Keyframe[], ms: number): Promise<void> {
+function play(el: Element | null, frames: Keyframe[], ms: number, keep = false): Promise<void> {
   if (!el || reduceMotion) return Promise.resolve();
-  return el.animate(frames, { duration: ms, easing: EASE, fill: 'both' }).finished.then(() => undefined, () => undefined);
+  el.getAnimations().forEach(a => a.cancel());
+  const anim = el.animate(frames, { duration: ms, easing: EASE, fill: 'both' });
+  // fades that end fully visible hand back to the stylesheet, so later CSS states (idle, welcome) still apply
+  return anim.finished.then(() => { if (!keep) anim.cancel(); }, () => undefined);
 }
-const fadeOut = (el: Element | null, ms = 260) => play(el, [{ opacity: 1 }, { opacity: 0 }], ms);
+const fadeOut = (el: Element | null, ms = 260) => play(el, [{ opacity: 1 }, { opacity: 0 }], ms, true);
 const fadeIn = (el: Element | null, ms = 480) => play(el, [{ opacity: 0 }, { opacity: 1 }], ms);
 
 function buildShell() {
@@ -279,7 +282,7 @@ function renderStage() {
   }
 
   // a different screen: drift up and dissolve, then the new one rises in
-  void play(core, [{ opacity: 1, transform: 'translateY(0)', filter: 'blur(0px)' }, { opacity: 0, transform: 'translateY(-10px)', filter: 'blur(6px)' }], 320)
+  void play(core, [{ opacity: 1, transform: 'translateY(0)', filter: 'blur(0px)' }, { opacity: 0, transform: 'translateY(-10px)', filter: 'blur(6px)' }], 320, true)
     .then(() => {
       if (token !== stageToken) return;
       core.innerHTML = stageHTML(v); afterStage();
@@ -311,7 +314,7 @@ function renderWelcome() {
   document.body.classList.toggle('welcoming', welcomeOpen);
   if (welcomeOpen && w.hidden) { w.innerHTML = welcome(); w.hidden = false; void play(w, [{ opacity: 0, transform: 'scale(1.02)' }, { opacity: 1, transform: 'scale(1)' }], 1000); }
   else if (!welcomeOpen && !w.hidden) {
-    void play(w, [{ opacity: 1, transform: 'scale(1)', filter: 'blur(0px)' }, { opacity: 0, transform: 'scale(.98)', filter: 'blur(8px)' }], 600)
+    void play(w, [{ opacity: 1, transform: 'scale(1)', filter: 'blur(0px)' }, { opacity: 0, transform: 'scale(.98)', filter: 'blur(8px)' }], 600, true)
       .then(() => { w.hidden = true; w.innerHTML = ''; });
   }
 }
