@@ -103,8 +103,8 @@ function stage(): { above: string; center: string; below: string } {
     return {
       above: `<p class="hint">${canHover ? 'Point above or below the numbers, or scroll, to set the time' : 'Drag the numbers to set the time'}</p>`,
       center: `<div class="clock wheel">${wheelColumn('hr')}<span class="colon">:</span>${wheelColumn('min')}<span class="colon">:</span>${wheelColumn('sec')}</div>`,
-      below: `<button class="btn btn-cta" data-act="begin">Begin</button>
-        <div class="chips presets" aria-label="Quick times">${PRESETS.map(p => `<button class="chip ${settings.durationSec === p * 60 ? 'on' : ''}" data-preset="${p}">${p === 60 ? '1 hour' : p + ' min'}</button>`).join('')}</div>`,
+      below: `<div class="chips presets" aria-label="Quick times">${PRESETS.map(p => `<button class="chip ${settings.durationSec === p * 60 ? 'on' : ''}" data-preset="${p}">${p === 60 ? '1 hour' : p + ' min'}</button>`).join('')}</div>
+        <button class="btn btn-cta" data-act="begin">Begin</button>`,
     };
   }
   if (phase === 'complete') {
@@ -267,13 +267,12 @@ function renderStage() {
 
   // set ↔ session: the numbers stay exactly where they are; only what's around them changes
   const toSession = prev === 'set' && family(phase) === 'session';
-  const toSet = family(prev) === 'session' && phase === 'set';
-  if (toSession || toSet) {
+  // (ending a session dissolves instead, below: the time, brightness and layout all change)
+  if (toSession) {
     core.querySelector('.wheel')?.classList.add('fading', 'settling'); // wheel's neighbour numbers fade away
     const around = [core.querySelector('.above'), core.querySelector('.below'), core.querySelector('.eye')];
     void Promise.all(around.map(el => fadeOut(el, 280))).then(() => {
       if (token !== stageToken) return;
-      if (toSet) placeWheelAt(remaining); // start from where the session stopped, then roll to the set time
       core.innerHTML = stageHTML(v);
       const wheel = core.querySelector('.wheel');
       if (wheel) { wheel.classList.add('fading', 'settling'); afterStage(); requestAnimationFrame(() => { wheel.classList.remove('settling'); kick(); window.setTimeout(() => wheel.classList.remove('fading'), 450); }); }
@@ -441,7 +440,7 @@ function complete() {
   void keepAwake(false); render(); wake();
 }
 function endEarly() {
-  phase = 'set'; setWheel(settings.durationSec); audio.stopBackground(); void keepAwake(false); render(); wake();
+  phase = 'set'; setWheel(settings.durationSec, true); audio.stopBackground(); void keepAwake(false); render(); wake();
 }
 
 // ---------- idle: controls fade out during a session ----------
@@ -541,11 +540,6 @@ function setWheel(sec: number, instant = false) {
   target.sec = nearest('sec', target.sec, ss / 5);
   if (instant) COLS.forEach(k => { pos[k] = target[k]; });
   commitWheel(); kick();
-}
-/** show a time on the wheel straight away (e.g. where a session stopped) */
-function placeWheelAt(sec: number) {
-  const [h, m, ss] = parts(sec);
-  pos.hr = h; pos.min = nearest('min', target.min, m); pos.sec = nearest('sec', target.sec, ss / 5);
 }
 
 function settleSoon() {

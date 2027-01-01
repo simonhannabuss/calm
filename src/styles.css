@@ -105,7 +105,8 @@ body.idle .eye { opacity: 0; pointer-events: none; transition-duration: 1.4s; }
 .w-item { position: absolute; left: 50%; top: 50%; white-space: nowrap; will-change: transform, opacity; pointer-events: none; }
 .w-item i { display: inline-block; width: .56em; text-align: center; font-style: normal; }
 .chips { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; align-items: center; }
-.presets { margin-top: 26px; }
+.presets { margin: 0; }
+.presets + .btn-cta { margin-top: 26px; }
 .chip { padding: 9px 16px; border-radius: 999px; background: var(--soft); font-size: 14px; transition: background .35s var(--ease), color .35s var(--ease), transform .2s var(--ease); }
 .chip:hover { background: rgba(255,255,255,.2); }
 .chip.on { background: rgba(233,221,176,.3); color: var(--accent); font-weight: 500; }
@@ -285,9 +286,15 @@ body.welcoming .top, body.welcoming .stage, body.welcoming .bottom-hint, body.we
 .above, .below { pointer-events: none; }
 .above > *, .below > * { pointer-events: auto; }
 .below .hint, .above .hint { pointer-events: none; }
-@media (hover: hover) and (pointer: fine) {
-  body[data-phase="set"] .below { padding-top: 64px; }
-}
 
 /* stop iPhone turning the time into blue phone-number links */
 a[x-apple-data-detectors] { color: inherit !important; text-decoration: none !important; font: inherit !important; pointer-events: none; }
+
+/* short laptop screens: Begin needs the room more than the keyboard hint does */
+@media (max-height: 820px) and (min-width: 761px) { body[data-phase="set"] .bottom-hint { opacity: 0; } }
+/* phones: quick times as a neat 3 × 2 grid */
+@media (max-width: 760px) {
+  .presets { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; width: min(300px, 86vw); }
+  .presets .chip { width: 100%; justify-content: center; text-align: center; }
+  .presets + .btn-cta { margin-top: 22px; }
+}
