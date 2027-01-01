@@ -14,6 +14,7 @@ export interface Settings {
   startBell: BellId;
   endBell: BellId;
   intervalBells: number[]; // seconds into the session
+  hideTime: boolean; // show only the progress line during a session
 }
 
 export const DEFAULTS: Settings = {
@@ -24,6 +25,7 @@ export const DEFAULTS: Settings = {
   startBell: 'bowl',
   endBell: 'chime',
   intervalBells: [],
+  hideTime: false,
 };
 
 const KEY = 'calm.settings.v1';
@@ -78,8 +80,14 @@ export const BELLS: { id: BellId; label: string }[] = [
 export const label = <T extends string>(list: { id: T; label: string }[], id: T) =>
   list.find(x => x.id === id)?.label ?? id;
 
-export function fmt(sec: number): string {
+/** [hours, minutes, seconds] */
+export function parts(sec: number): [number, number, number] {
   const s = Math.max(0, Math.round(sec));
-  const m = Math.floor(s / 60);
-  return `${String(m).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+  return [Math.floor(s / 3600), Math.floor((s % 3600) / 60), s % 60];
+}
+/** 12:00, or 1:05:00 for an hour or more */
+export function fmt(sec: number): string {
+  const [h, m, s] = parts(sec);
+  const mm = String(m).padStart(2, '0'), ss = String(s).padStart(2, '0');
+  return h ? `${h}:${mm}:${ss}` : `${mm}:${ss}`;
 }

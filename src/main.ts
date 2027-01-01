@@ -8,7 +8,7 @@ import mistyImg from './assets/misty.jpg';
 import * as audio from './audio';
 import { auth } from './auth';
 import {
-  BELLS, SCENES, SOUNDS, fmt, hasBeenWelcomed, label, loadSettings, markWelcomed, saveSettings,
+  BELLS, SCENES, SOUNDS, fmt, parts, hasBeenWelcomed, label, loadSettings, markWelcomed, saveSettings,
   type BellId, type SceneId, type Settings, type SoundId,
 } from './settings';
 
@@ -27,7 +27,7 @@ let rungIntervals = new Set<number>();
 let wakeLock: WakeLockSentinel | null = null;
 let idleTimer: number | undefined;
 
-const MAX_MIN = 180;
+const MAX_H = 9;
 const PRESETS = [5, 10, 20, 30, 45, 60];
 const app = document.getElementById('app')!;
 
@@ -60,27 +60,26 @@ const PLAY = '<svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"
 const esc = (s: string) => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
 
 // ---------- helpers ----------
-const minutes = () => Math.floor(settings.durationSec / 60);
-const seconds = () => settings.durationSec % 60;
-function setDuration(sec: number) {
-  settings.durationSec = Math.max(0, Math.min(MAX_MIN * 60 + 55, sec));
-  persist();
-}
 function persist() { saveSettings(settings); }
 const validBells = (len: number) => [...settings.intervalBells].filter(b => b > 0 && b < len).sort((a, b) => a - b);
 
 // ---------- views ----------
-const digits = (n: number) => String(n).padStart(2, '0').split('').map(c => `<i>${c}</i>`).join('');
+const digits = (n: number, pad = 2) => String(n).padStart(pad, '0').split('').map(c => `<i>${c}</i>`).join('');
+const EYE_OPEN = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
+const EYE_CLOSED = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10c2.2 3 5.3 5 9 5s6.8-2 9-5M7 13.5 5.5 16M12 15v3M17 13.5l1.5 2.5"/></svg>';
 const SETTINGS_ICON = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>';
 
-function wheelColumn(kind: 'min' | 'sec'): string {
-  const cur = kind === 'min' ? minutes() : seconds();
+const COL_LABEL: Record<Col, string> = { hr: 'Hours', min: 'Minutes', sec: 'Seconds' };
+function wheelColumn(kind: Col): string {
   return `
-    <div class="wheel-col wheel-${kind}" data-wheel="${kind}" tabindex="0" role="spinbutton"
-      aria-label="${kind === 'min' ? 'Minutes' : 'Seconds'}" aria-valuenow="${cur}" aria-valuemin="0" aria-valuemax="${kind === 'min' ? MAX_MIN : 55}">
+    <div class="wheel-col wheel-${kind}" data-wheel="${kind}" tabindex="0" role="spinbutton" aria-label="${COL_LABEL[kind]}">
       ${'<span class="w-item"></span>'.repeat(7)}
     </div>`;
 }
+const clockHTML = (sec: number, extra = '') => {
+  const [h, m, ss] = parts(sec);
+  return `<div class="clock time ${extra}" role="timer"><span class="hh">${digits(h, 1)}</span><span class="colon">:</span><span class="mm">${digits(m)}</span><span class="colon">:</span><span class="ss">${digits(ss)}</span></div>`;
+};
 
 function topBar(): string {
   const signIn = auth.enabled ? `<button class="btn btn-cta btn-top" data-act="signin">Sign in</button>` : '';
@@ -102,7 +101,7 @@ function stage(): { above: string; center: string; below: string } {
   if (phase === 'set') {
     return {
       above: `<p class="hint">Scroll or drag the numbers to set the time</p>`,
-      center: `<div class="clock wheel">${wheelColumn('min')}<span class="colon">:</span>${wheelColumn('sec')}</div>`,
+      center: `<div class="clock wheel">${wheelColumn('hr')}<span class="colon">:</span>${wheelColumn('min')}<span class="colon">:</span>${wheelColumn('sec')}</div>`,
       below: `<div class="chips presets">${PRESETS.map(p => `<button class="chip ${settings.durationSec === p * 60 ? 'on' : ''}" data-preset="${p}">${p === 60 ? '1 hour' : p + ' min'}</button>`).join('')}</div>
         <button class="btn btn-cta" data-act="begin">Begin</button>`,
     };
@@ -120,10 +119,10 @@ function stage(): { above: string; center: string; below: string } {
     };
   }
   const paused = phase === 'paused';
-  const [mm, ss] = fmt(remaining).split(':');
   return {
     above: paused ? '<p class="eyebrow">Paused</p>' : '',
-    center: `<div class="clock time ${paused ? 'dim' : ''}" role="timer"><span class="mm">${digits(+mm)}</span><span class="colon">:</span><span class="ss">${digits(+ss)}</span></div>`,
+    center: `<div class="clock-wrap ${settings.hideTime ? 'hide-time' : ''}">${clockHTML(remaining, paused ? 'dim' : '')}
+      <button class="eye" data-act="eye" aria-pressed="${settings.hideTime}" aria-label="${settings.hideTime ? 'Show the time' : 'Hide the time'}" title="${settings.hideTime ? 'Show the time' : 'Hide the time'} (H)">${settings.hideTime ? EYE_CLOSED : EYE_OPEN}</button></div>`,
     below: `<button class="round ${paused ? 'resume' : ''}" data-act="${paused ? 'resume' : 'pause'}" aria-label="${paused ? 'Resume' : 'Pause'}">${paused ? PLAY : PAUSE}</button>
       <p class="round-label">${paused ? 'Resume' : 'Pause'}</p>
       ${paused ? '<button class="btn btn-alt" data-act="end">End session</button>' : ''}`,
@@ -134,7 +133,7 @@ function bottomHint(): string {
   if (phase === 'running') {
     const elapsed = sessionLength - remaining;
     const next = validBells(sessionLength).find(b => b > elapsed);
-    return `${next ? `Next bell at ${fmt(next)} · ` : ''}Space to pause · Esc to end`;
+    return `${next ? `Next bell at ${fmt(next)} · ` : ''}Space to pause · H to ${settings.hideTime ? 'show' : 'hide'} the time · Esc to end`;
   }
   if (phase === 'paused') return 'Space to resume · Esc to end';
   if (phase === 'complete') return 'The end bell has rung. Take a moment before you move on.';
@@ -234,7 +233,7 @@ function renderScene() {
 
 const stageHTML = (v: ReturnType<typeof stage>) =>
   `<div class="above">${v.above}</div>${v.center}<div class="below">${v.below}</div>`;
-function afterStage() { if (phase === 'set') { layoutWheel('min'); layoutWheel('sec'); } }
+function afterStage() { if (phase === 'set') layoutAllWheels(); }
 
 function renderStage() {
   const core = app.querySelector<HTMLElement>('.core')!;
@@ -256,6 +255,25 @@ function renderStage() {
       parts[1]!.outerHTML = `<div class="below">${v.below}</div>`;
       void fadeIn(core.querySelector('.above'), 380);
       void fadeIn(core.querySelector('.below'), 380);
+    });
+    return;
+  }
+
+  // set ↔ session: the numbers stay exactly where they are; only what's around them changes
+  const toSession = prev === 'set' && family(phase) === 'session';
+  const toSet = family(prev) === 'session' && phase === 'set';
+  if (toSession || toSet) {
+    core.querySelector('.wheel')?.classList.add('fading', 'settling'); // wheel's neighbour numbers fade away
+    const around = [core.querySelector('.above'), core.querySelector('.below'), core.querySelector('.eye')];
+    void Promise.all(around.map(el => fadeOut(el, 280))).then(() => {
+      if (token !== stageToken) return;
+      if (toSet) placeWheelAt(remaining); // start from where the session stopped, then roll to the set time
+      core.innerHTML = stageHTML(v);
+      const wheel = core.querySelector('.wheel');
+      if (wheel) { wheel.classList.add('fading', 'settling'); afterStage(); requestAnimationFrame(() => { wheel.classList.remove('settling'); kick(); window.setTimeout(() => wheel.classList.remove('fading'), 450); }); }
+      void fadeIn(core.querySelector('.above'), 480);
+      void fadeIn(core.querySelector('.below'), 480);
+      void fadeIn(core.querySelector('.eye'), 480);
     });
     return;
   }
@@ -351,14 +369,13 @@ function refreshDrawer() {
 
 function tickRender() {
   // light update while running, so nothing is rebuilt every second
-  const [mm, ss] = fmt(remaining).split(':');
-  const m = app.querySelector('.time .mm'), sc = app.querySelector('.time .ss');
-  if (m && m.textContent !== mm) m.innerHTML = digits(+mm);
-  if (sc && sc.textContent !== ss) sc.innerHTML = digits(+ss);
+  const [h, m, ss] = parts(remaining);
+  const set = (sel: string, v: number, pad: number) => { const e = app.querySelector(sel); if (e && e.textContent !== String(v).padStart(pad, '0')) e.innerHTML = digits(v, pad); };
+  set('.time .hh', h, 1); set('.time .mm', m, 2); set('.time .ss', ss, 2);
   const len = sessionLength, elapsed = len - remaining, pct = Math.min(100, (elapsed / len) * 100);
   app.querySelector<HTMLElement>('.elapsed')?.style.setProperty('width', pct + '%');
   app.querySelector<HTMLElement>('.now')?.style.setProperty('left', pct + '%');
-  const h = app.querySelector('.bottom-hint'); if (h) h.textContent = bottomHint();
+  const hint = app.querySelector('.bottom-hint'); if (hint) hint.textContent = bottomHint();
   document.title = phase === 'running' ? `${fmt(remaining)} · Meditation` : 'Meditation';
 }
 
@@ -405,7 +422,7 @@ function complete() {
   void keepAwake(false); render(); wake();
 }
 function endEarly() {
-  phase = 'set'; setWheel(settings.durationSec, true); audio.stopBackground(); void keepAwake(false); render(); wake();
+  phase = 'set'; setWheel(settings.durationSec); audio.stopBackground(); void keepAwake(false); render(); wake();
 }
 
 // ---------- idle: controls fade out during a session ----------
@@ -417,18 +434,23 @@ function armIdle() {
 ['mousemove', 'pointerdown', 'keydown', 'touchstart'].forEach(e => window.addEventListener(e, wake, { passive: true }));
 
 // ---------- wheel: soft, continuous scrolling ----------
-// Positions are in "steps" (1 minute, or 5 seconds). The wheel eases towards
-// its target every frame, follows a drag directly, and settles on the nearest
-// value when you let go.
-type Col = 'min' | 'sec';
-const target: Record<Col, number> = { min: minutes(), sec: seconds() / 5 };
+// Positions are in "steps" (1 hour, 1 minute, or 5 seconds). The wheel eases
+// towards its target every frame, follows a drag directly, and settles on the
+// nearest value when you let go. Minutes and seconds turn round endlessly.
+type Col = 'hr' | 'min' | 'sec';
+const COLS: Col[] = ['hr', 'min', 'sec'];
+const WRAP: Record<Col, number> = { hr: 0, min: 60, sec: 12 };
+const [h0, m0, s0] = parts(settings.durationSec);
+const target: Record<Col, number> = { hr: h0, min: m0, sec: s0 / 5 };
 const pos: Record<Col, number> = { ...target };
 let dragging: { kind: Col; startY: number; startPos: number; id: number } | null = null;
 let settleTimer: number | undefined;
 let raf = 0;
 
-const clampMin = (v: number) => Math.max(0, Math.min(MAX_MIN, v));
-const secOf = (step: number) => ((Math.round(step) % 12) + 12) % 12 * 5;
+const clampH = (v: number) => Math.max(0, Math.min(MAX_H, v));
+const mod = (n: number, m: number) => ((n % m) + m) % m;
+const valueOf = (k: Col, step: number) => k === 'hr' ? clampH(Math.round(step)) : k === 'min' ? mod(Math.round(step), 60) : mod(Math.round(step), 12) * 5;
+const limit = (k: Col, v: number) => (k === 'hr' ? clampH(v) : v);
 
 function bigFont(col: HTMLElement) { return parseFloat(getComputedStyle(col).fontSize) || 150; }
 function curve(d: number) { const a = Math.abs(d); const f = a <= 1 ? a * 0.72 : 0.72 + (a - 1) * 0.42; return Math.sign(d) * f; }
@@ -443,35 +465,31 @@ function layoutWheel(kind: Col) {
   for (let i = 0; i < items.length; i++) {
     const el = items[i] as HTMLElement;
     const step = base + (i - 3), d = step - p, a = Math.abs(d);
-    const outside = kind === 'min' && (step < 0 || step > MAX_MIN);
+    const outside = kind === 'hr' && (step < 0 || step > MAX_H);
     if (outside || a > 2.7) { el.style.opacity = '0'; continue; }
-    const value = kind === 'min' ? step : secOf(step);
-    const text = String(value).padStart(2, '0');
-    if (el.dataset.v !== text) { el.dataset.v = text; el.innerHTML = digits(value); }
+    const value = valueOf(kind, step);
+    const text = String(value);
+    if (el.dataset.v !== text) { el.dataset.v = text; el.innerHTML = digits(value, kind === 'hr' ? 1 : 2); }
     el.classList.toggle('ghosty', a > 0.5);
     el.style.opacity = String(opacityAt(a));
     el.style.transform = `translate(-50%, -50%) translateY(${(curve(d) * F).toFixed(2)}px) scale(${scaleAt(a).toFixed(3)})`;
   }
-  // the minutes column grows leftwards for 100+ minutes, so the colon never moves
-  if (kind === 'min') col.style.width = (Math.round(clampMin(p)) >= 100 ? 1.74 : 1.16) + 'em';
+  col.setAttribute('aria-valuenow', String(valueOf(kind, target[kind])));
 }
+function layoutAllWheels() { COLS.forEach(layoutWheel); }
 
 function commitWheel() {
-  const m = clampMin(Math.round(target.min));
-  const sec = secOf(target.sec);
   const before = settings.durationSec;
-  settings.durationSec = m * 60 + sec;
+  settings.durationSec = valueOf('hr', target.hr) * 3600 + valueOf('min', target.min) * 60 + valueOf('sec', target.sec);
   if (settings.durationSec !== before) {
     persist();
     app.querySelectorAll<HTMLElement>('[data-preset]').forEach(b => b.classList.toggle('on', +b.dataset.preset! * 60 === settings.durationSec));
-    app.querySelector('[data-wheel="min"]')?.setAttribute('aria-valuenow', String(m));
-    app.querySelector('[data-wheel="sec"]')?.setAttribute('aria-valuenow', String(sec));
   }
 }
 
 function animate() {
   let moving = false;
-  for (const k of ['min', 'sec'] as Col[]) {
+  for (const k of COLS) {
     if (dragging?.kind !== k) {
       const diff = target[k] - pos[k];
       if (Math.abs(diff) > 0.0015) { pos[k] += diff * 0.16; moving = true; } else pos[k] = target[k];
@@ -482,20 +500,29 @@ function animate() {
 }
 function kick() { if (!raf) raf = requestAnimationFrame(animate); }
 
+/** turn a wrapping column the short way round to a value */
+function nearest(k: Col, from: number, wantStep: number) {
+  const w = WRAP[k];
+  return w ? from + (mod(wantStep - from + w / 2, w) - w / 2) : wantStep;
+}
 function setWheel(sec: number, instant = false) {
-  target.min = Math.floor(sec / 60);
-  // keep the seconds wheel turning the short way round
-  const want = (sec % 60) / 5, cur = target.sec;
-  target.sec = cur + ((((want - cur) % 12) + 18) % 12 - 6);
-  if (instant) { pos.min = target.min; pos.sec = target.sec; }
+  const [h, m, ss] = parts(sec);
+  target.hr = h;
+  target.min = nearest('min', target.min, m);
+  target.sec = nearest('sec', target.sec, ss / 5);
+  if (instant) COLS.forEach(k => { pos[k] = target[k]; });
   commitWheel(); kick();
+}
+/** show a time on the wheel straight away (e.g. where a session stopped) */
+function placeWheelAt(sec: number) {
+  const [h, m, ss] = parts(sec);
+  pos.hr = h; pos.min = nearest('min', target.min, m); pos.sec = nearest('sec', target.sec, ss / 5);
 }
 
 function settleSoon() {
   window.clearTimeout(settleTimer);
   settleTimer = window.setTimeout(() => {
-    target.min = clampMin(Math.round(target.min));
-    target.sec = Math.round(target.sec);
+    COLS.forEach(k => { target[k] = limit(k, Math.round(target[k])); });
     commitWheel(); kick();
   }, 140);
 }
@@ -506,7 +533,7 @@ app.addEventListener('wheel', e => {
   e.preventDefault();
   const k = col.dataset.wheel as Col;
   const step = e.deltaMode === 1 ? e.deltaY / 3 : e.deltaY / 90; // lines or pixels
-  target[k] = k === 'min' ? clampMin(target[k] + step) : target[k] + step;
+  target[k] = limit(k, target[k] + step);
   commitWheel(); kick(); settleSoon();
 }, { passive: false });
 
@@ -522,22 +549,35 @@ window.addEventListener('pointermove', e => {
   if (!dragging || e.pointerId !== dragging.id) return;
   const col = app.querySelector<HTMLElement>(`[data-wheel="${dragging.kind}"]`);
   const row = (col ? bigFont(col) : 150) * 0.42;
-  let p = dragging.startPos + (dragging.startY - e.clientY) / row;
-  if (dragging.kind === 'min') p = clampMin(p);
-  pos[dragging.kind] = target[dragging.kind] = p;
+  const k = dragging.kind;
+  pos[k] = target[k] = limit(k, dragging.startPos + (dragging.startY - e.clientY) / row);
   commitWheel();
 });
 window.addEventListener('pointerup', e => {
   if (!dragging || e.pointerId !== dragging.id) return;
   const k = dragging.kind;
   dragging = null;
-  target[k] = k === 'min' ? clampMin(Math.round(target[k])) : Math.round(target[k]);
+  target[k] = limit(k, Math.round(target[k]));
   commitWheel(); kick();
 });
 
 function nudge(kind: Col, dir: number) {
-  target[kind] = kind === 'min' ? clampMin(Math.round(target[kind]) + dir) : Math.round(target[kind]) + dir;
+  target[kind] = limit(kind, Math.round(target[kind]) + dir);
   commitWheel(); kick();
+}
+
+function toggleTime() {
+  settings.hideTime = !settings.hideTime; persist();
+  const w = app.querySelector('.clock-wrap');
+  w?.classList.toggle('hide-time', settings.hideTime);
+  const b = app.querySelector<HTMLElement>('[data-act="eye"]');
+  if (b) {
+    b.innerHTML = settings.hideTime ? EYE_CLOSED : EYE_OPEN;
+    b.setAttribute('aria-pressed', String(settings.hideTime));
+    const t = settings.hideTime ? 'Show the time' : 'Hide the time';
+    b.setAttribute('aria-label', t); b.title = `${t} (H)`;
+  }
+  const hint = app.querySelector('.bottom-hint'); if (hint) hint.textContent = bottomHint();
 }
 
 // ---------- clicks ----------
@@ -563,13 +603,14 @@ app.addEventListener('click', e => {
   switch (d.act) {
     case 'begin': case 'again': begin(); break;
     case 'pause': pause(); break;
+    case 'eye': toggleTime(); break;
     case 'resume': resume(); break;
     case 'end': endEarly(); break;
     case 'done': phase = 'set'; setWheel(settings.durationSec, true); render(); break;
     case 'settings': setDrawer(!drawerOpen); break;
     case 'close': setDrawer(false); break;
     case 'bell-minus': newBellSec = Math.max(60, newBellSec - 60); refreshDrawer(); break;
-    case 'bell-plus': newBellSec = Math.min(MAX_MIN * 60, newBellSec + 60); refreshDrawer(); break;
+    case 'bell-plus': newBellSec = Math.min(MAX_H * 3600, newBellSec + 60); refreshDrawer(); break;
     case 'bell-add':
       if (!settings.intervalBells.includes(newBellSec)) { settings.intervalBells.push(newBellSec); persist(); }
       refreshDrawer(); break;
@@ -592,6 +633,7 @@ window.addEventListener('keydown', e => {
   const col = (e.target as HTMLElement).closest?.('[data-wheel]') as HTMLElement | null;
   if (col && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) { nudge(col.dataset.wheel as Col, e.key === 'ArrowUp' ? 1 : -1); e.preventDefault(); return; }
   if (e.key === 's' || e.key === 'S') { setDrawer(!drawerOpen); return; }
+  if ((e.key === 'h' || e.key === 'H') && (phase === 'running' || phase === 'paused')) { toggleTime(); return; }
   if (e.key === 'Escape') {
     if (drawerOpen) { setDrawer(false); return; }
     if (phase === 'running' || phase === 'paused') {

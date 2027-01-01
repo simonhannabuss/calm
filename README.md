@@ -80,7 +80,8 @@ Then run `/opt/calm/update.sh` on the server.
 | Area | Status |
 |---|---|
 | First-visit welcome (4.7a), shown once, with Skip to timer | ✅ |
-| Setting the time: scroll, drag or arrow keys on the numbers, quick timers 5 min to 1 hour | ✅ |
+| Setting the time: hours, minutes and seconds; scroll, drag or arrow keys on the numbers; quick timers 5 min to 1 hour | ✅ |
+| Eye button (or H) hides the numbers during a session, leaving only the progress line | ✅ |
 | Session running with pause button, progress line and interval bell marks; paused; session complete | ✅ |
 | Settings top sheet (4.6), drops from the top: scenes, background sound with volume, start/end bells with preview, interval bells at set times | ✅ |
 | Controls and cursor fade out after 3 seconds during a session; screen kept awake | ✅ |
