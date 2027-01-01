@@ -2,7 +2,7 @@
 // If sign-in arrives later (possibly shared with Saorsa), these same values
 // can be synced to the account; nothing here depends on it.
 
-export type SceneId = 'forest' | 'misty' | 'ocean' | 'meadow' | 'lake';
+export type SceneId = 'forest' | 'misty' | 'ocean' | 'meadow' | 'lake' | 'black';
 export type SoundId = 'forest' | 'ocean' | 'birdsong' | 'wind' | 'silence';
 export type BellId = 'bowl' | 'chime' | 'birdsong' | 'none';
 
@@ -62,6 +62,7 @@ export const SCENES: { id: SceneId; label: string }[] = [
   { id: 'ocean', label: 'Ocean' },
   { id: 'meadow', label: 'Meadow' },
   { id: 'lake', label: 'Lake at dusk' },
+  { id: 'black', label: 'Black' },
 ];
 export const SOUNDS: { id: SoundId; label: string }[] = [
   { id: 'forest', label: 'Forest' },

@@ -38,6 +38,7 @@ const SCENE_BG: Record<SceneId, string> = {
   ocean: 'linear-gradient(180deg,#b9ccd3 0%,#6f8e9b 50%,#2b4552 100%)',
   meadow: 'linear-gradient(180deg,#efe2b0 0%,#a9b86a 55%,#4f6b2e 100%)',
   lake: 'linear-gradient(180deg,#d9c3cf 0%,#8c86a6 50%,#2e3a57 100%)',
+  black: 'linear-gradient(#000,#000)',
 };
 
 // ---------- icons ----------
@@ -152,7 +153,7 @@ function drawer(): string {
     <button class="key close" data-act="close" aria-label="Close settings">Esc</button>
     <section><h3>Scene</h3><div class="scenes">
       ${SCENES.map(s => `<button class="scene-card ${settings.scene === s.id ? 'on' : ''}" data-scene="${s.id}" aria-pressed="${settings.scene === s.id}">
-        <span class="thumb" style="background-image:${SCENE_BG[s.id]}"></span><span>${s.label}</span></button>`).join('')}
+        <span class="thumb ${s.id === 'black' ? 'black' : ''}" style="background-image:${SCENE_BG[s.id]}"></span><span>${s.label}</span></button>`).join('')}
     </div></section>
     <div class="divider"></div>
     <div class="sheet-row">
@@ -232,6 +233,7 @@ function renderScene() {
   layers[sceneFront].classList.remove('show');
   sceneFront = 1 - sceneFront;
   shownScene = settings.scene;
+  document.body.dataset.scene = settings.scene;
 }
 
 const stageHTML = (v: ReturnType<typeof stage>) =>
@@ -530,13 +532,24 @@ function settleSoon() {
   }, 140);
 }
 
+// A mouse wheel moves one number per notch (with a short pause so a quick
+// flick can't skip two). Trackpads scroll smoothly, just more gently.
+let lastNotch = 0;
 app.addEventListener('wheel', e => {
   const col = (e.target as HTMLElement).closest<HTMLElement>('[data-wheel]');
   if (!col || phase !== 'set') return;
   e.preventDefault();
   const k = col.dataset.wheel as Col;
-  const step = e.deltaMode === 1 ? e.deltaY / 3 : e.deltaY / 90; // lines or pixels
-  target[k] = limit(k, target[k] + step);
+  const notch = e.deltaMode === 1 || Math.abs(e.deltaY) >= 40;
+  if (notch) {
+    const now = performance.now();
+    if (now - lastNotch < 160) return;
+    lastNotch = now;
+    target[k] = limit(k, Math.round(target[k]) + Math.sign(e.deltaY));
+    commitWheel(); kick();
+    return;
+  }
+  target[k] = limit(k, target[k] + e.deltaY / 160);
   commitWheel(); kick(); settleSoon();
 }, { passive: false });
 
