@@ -225,16 +225,42 @@ body.welcoming .top, body.welcoming .stage, body.welcoming .bottom-hint, body.we
 }
 @media (max-width: 760px) {
   .top { top: 16px; right: 16px; }
-  .drawer { left: 10px; right: 10px; top: 10px; padding: 22px 18px 26px; max-height: calc(100dvh - 20px); }
-  .scenes { display: flex; overflow-x: auto; gap: 12px; padding-bottom: 4px; }
-  .scene-card { flex: 0 0 140px; }
-  .scene-card .thumb { height: 84px; }
+  /* keyboard hints don't apply on a phone, and they crowded the buttons */
+  .bottom-hint { display: none; }
+  /* sit the whole block a little higher so it reads as centred */
+  .stage { padding-bottom: 8vh; }
+  .chips { gap: 8px; }
+  .presets .chip { padding: 8px 13px; font-size: 13px; }
+  /* the eye moves above the time */
+  .eye { left: 50%; top: -34px; margin: 0 0 0 -22px; }
+  body[data-phase="paused"] .above { padding-bottom: 64px; }
+
+  /* settings sheet */
+  .drawer { left: 10px; right: 10px; top: 10px; padding: 22px 16px 24px; max-height: calc(100dvh - 20px); border-radius: 22px; }
+  .scenes { grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  .scene-card { font-size: 13px; }
+  .scene-card .thumb { display: block; width: 100%; height: 64px; border-radius: 12px; }
   .sheet-row { grid-template-columns: 1fr; gap: 24px; }
-  .tiles { grid-template-columns: repeat(3, 1fr); }
-  .bells { grid-template-columns: repeat(2, 1fr); }
-  .progress { bottom: 110px; }
-  .welcome .skip { top: 16px; right: 16px; }
-  .nature { gap: 14px; }
+  .tiles { grid-template-columns: repeat(5, 1fr); gap: 6px; }
+  .tile { padding: 10px 2px; font-size: 10px; gap: 6px; border-radius: 14px; }
+  .tile svg { width: 20px; height: 20px; }
+  .bells { grid-template-columns: repeat(4, 1fr); gap: 8px; }
+  .bell { font-size: 11px; }
+  .bell .pic { width: 100%; height: 56px; border-radius: 14px; }
+  .bell .pic svg { width: 24px; height: 24px; }
+  .preview { font-size: 9px; padding: 2px 6px; top: 4px; left: 4px; }
+  .ring-at { flex-wrap: wrap; }
+  .drawer .close { top: 18px; right: 16px; }
+
+  .progress { bottom: 80px; }
+
+  /* welcome: nature icons on one line, and room for the Skip button */
+  .welcome { padding-top: 84px; }
+  .welcome .skip { top: 16px; right: 16px; padding: 11px 18px; font-size: 12px; }
+  .nature { gap: 10px; flex-wrap: nowrap; margin-bottom: 32px; }
+  .nature li { width: 56px; font-size: 11px; gap: 8px; }
+  .nature span { width: 52px; height: 52px; }
+  .nature svg { width: 26px; height: 26px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

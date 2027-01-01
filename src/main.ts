@@ -543,13 +543,13 @@ app.addEventListener('wheel', e => {
   const notch = e.deltaMode === 1 || Math.abs(e.deltaY) >= 40;
   if (notch) {
     const now = performance.now();
-    if (now - lastNotch < 160) return;
+    if (now - lastNotch < 70) return;
     lastNotch = now;
     target[k] = limit(k, Math.round(target[k]) + Math.sign(e.deltaY));
     commitWheel(); kick();
     return;
   }
-  target[k] = limit(k, target[k] + e.deltaY / 160);
+  target[k] = limit(k, target[k] + e.deltaY / 100);
   commitWheel(); kick(); settleSoon();
 }, { passive: false });
 
