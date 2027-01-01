@@ -512,7 +512,8 @@ function animate(t: number) {
   const dt = lastFrame ? Math.min(0.05, (t - lastFrame) / 1000) : 0.016;
   lastFrame = t;
   if (scrub && scrub.speed !== 0) {
-    target[scrub.kind] = limit(scrub.kind, target[scrub.kind] + scrub.speed * dt);
+    scrub.v += (scrub.speed - scrub.v) * Math.min(1, dt * 8); // ease speed changes
+    target[scrub.kind] = limit(scrub.kind, target[scrub.kind] + scrub.v * dt);
     pos[scrub.kind] = target[scrub.kind];
     commitWheel(); moving = true;
   }
@@ -580,11 +581,14 @@ app.addEventListener('wheel', e => {
 // The further from the number you point, the faster it goes. Phones and
 // tablets keep drag and swipe.
 const canHover = window.matchMedia('(hover: hover) and (pointer: fine)').matches;
-let scrub: { kind: Col; speed: number } | null = null;
+let scrub: { kind: Col; speed: number; v: number } | null = null;
 function endScrub() {
   if (!scrub) return;
-  const k = scrub.kind; scrub = null;
-  target[k] = limit(k, Math.round(target[k])); pos[k] = target[k] - 0.0001;
+  const { kind: k, speed } = scrub; scrub = null;
+  // Glide on to the next number in the direction it was rolling, rather than snapping
+  const t = target[k];
+  const next = Math.abs(t - Math.round(t)) < 0.02 ? Math.round(t) : speed > 0 ? Math.ceil(t) : Math.floor(t);
+  target[k] = limit(k, next);
   commitWheel(); kick();
 }
 app.addEventListener('pointermove', e => {
@@ -600,7 +604,7 @@ app.addEventListener('pointermove', e => {
   if (scrub && scrub.kind !== k) endScrub();
   if (speed === 0) { if (scrub) endScrub(); col.classList.remove('scrubbing'); return; }
   col.classList.add('scrubbing');
-  scrub = { kind: k, speed };
+  scrub = { kind: k, speed, v: scrub?.kind === k ? scrub.v : 0 };
   kick();
 });
 app.addEventListener('pointerleave', endScrub);
