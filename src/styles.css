@@ -1,4 +1,5 @@
 :root {
+  --btn-gap: 10px;
   --accent: #e9ddb0;
   --ink: #141a10;
   --panel: rgba(11, 16, 10, 0.8);
@@ -175,13 +176,13 @@ body.drawer-open .round, body.drawer-open .round-label { display: none; }
 .note { font-size: 13px; color: rgba(255,255,255,.6); margin: 10px 0 0; }
 .chips .note { margin: 0; }
 
-.scenes { display: grid; grid-template-columns: repeat(6, 1fr); gap: 16px; }
+.scenes { display: grid; grid-template-columns: repeat(6, 1fr); gap: 16px var(--btn-gap); }
 .scene-card { display: flex; flex-direction: column; gap: 8px; text-align: left; font-size: 14px; }
 .scene-card .thumb { height: 112px; border-radius: 14px; background-size: cover; background-position: center; opacity: .6; transition: opacity .4s var(--ease); filter: blur(.5px); }
 .scene-card.on .thumb, .scene-card:hover .thumb { opacity: 1; }
 .scene-card.on { color: var(--accent); font-weight: 500; }
 
-.tiles { display: grid; grid-template-columns: repeat(5, 76px); gap: 10px; }
+.tiles { display: grid; grid-template-columns: repeat(5, 76px); gap: var(--btn-gap); }
 .tile { transition: background .35s var(--ease), color .35s var(--ease), transform .2s var(--ease); display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 14px 4px; border-radius: 16px; background: rgba(255,255,255,.1); font-size: 12px; }
 .tile.on { background: rgba(233,221,176,.3); color: var(--accent); font-weight: 500; }
 .volume { display: flex; align-items: center; gap: 14px; font-size: 13px; color: rgba(255,255,255,.85); margin-top: 14px; }
@@ -190,7 +191,7 @@ body.drawer-open .round, body.drawer-open .round-label { display: none; }
 .toggle { display: flex; gap: 4px; padding: 4px; border-radius: 999px; background: var(--soft); }
 .toggle button { padding: 6px 16px; border-radius: 999px; font-size: 13px; transition: background .35s var(--ease), color .35s var(--ease); }
 .toggle button.on { background: var(--accent); color: var(--ink); font-weight: 600; }
-.bells { display: grid; grid-template-columns: repeat(4, 88px); gap: 10px; }
+.bells { display: grid; grid-template-columns: repeat(4, 88px); gap: var(--btn-gap); }
 .bell { display: flex; flex-direction: column; gap: 8px; font-size: 13px; text-align: left; }
 .bell .pic { height: 70px; border-radius: 16px; display: grid; place-items: center; opacity: .6; transition: opacity .4s var(--ease); }
 .bell, .scene-card { transition: color .35s var(--ease), transform .2s var(--ease); }
@@ -201,7 +202,7 @@ body.drawer-open .round, body.drawer-open .round-label { display: none; }
 .bell-birdsong .pic { background: linear-gradient(180deg, #c8d79a, #7e9550 60%, #33431f); }
 .bell-none .pic { background: rgba(255,255,255,.06); }
 
-.ring-at { display: flex; align-items: center; gap: 10px; font-size: 14px; margin-bottom: 12px; }
+.ring-at { display: flex; align-items: center; gap: var(--btn-gap); font-size: 14px; margin-bottom: 12px; }
 .stepper { display: flex; align-items: center; gap: 14px; padding: 7px 14px; border-radius: 999px; background: var(--soft); font-weight: 500; }
 .stepper button { font-size: 16px; opacity: .8; }
 .btn-add { padding: 8px 14px; border-radius: 999px; background: var(--accent); color: var(--ink); font-weight: 600; font-size: 13px; }
@@ -229,6 +230,11 @@ body.welcoming .top, body.welcoming .stage, body.welcoming .bottom-hint, body.we
   /* the sheet is taller here, so the timer behind it steps aside until it closes */
   body.drawer-open .stage, body.drawer-open .bottom-hint, body.drawer-open .progress { visibility: hidden; }
 }
+/* short laptop screens: the sheet reaches the time, so the time steps aside until it closes */
+@media (max-height: 820px) {
+  body.drawer-open .stage, body.drawer-open .bottom-hint, body.drawer-open .progress { visibility: hidden; }
+}
+.ring-at { white-space: nowrap; }
 @media (max-width: 760px) {
   .top { top: 16px; right: 16px; }
   /* keyboard hints don't apply on a phone, and they crowded the buttons */
@@ -251,14 +257,15 @@ body.welcoming .top, body.welcoming .stage, body.welcoming .bottom-hint, body.we
   .sheet-row { gap: 0 !important; }
   .sheet-note { text-align: left; margin: 18px 0 72px; }
   .sheet-done { top: auto !important; right: 18px; bottom: calc(18px + env(safe-area-inset-bottom)); width: 56px; height: 56px; }
-  .scenes { grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  .scenes { grid-template-columns: repeat(3, 1fr); gap: 14px var(--btn-gap); }
   .scene-card { font-size: 13px; }
   .scene-card .thumb { display: block; width: 100%; height: 64px; border-radius: 12px; }
   .sheet-row { grid-template-columns: 1fr; gap: 24px; }
-  .tiles { grid-template-columns: repeat(5, 1fr); gap: 6px; }
+  :root { --btn-gap: 6px; }
+  .tiles { grid-template-columns: repeat(5, 1fr); gap: var(--btn-gap); }
   .tile { padding: 10px 2px; font-size: 10px; gap: 6px; border-radius: 14px; }
   .tile svg { width: 20px; height: 20px; }
-  .bells { grid-template-columns: repeat(4, 1fr); gap: 8px; }
+  .bells { grid-template-columns: repeat(4, 1fr); gap: var(--btn-gap); }
   .bell { font-size: 11px; }
   .bell .pic { width: 100%; height: 56px; border-radius: 14px; }
   .bell .pic svg { width: 24px; height: 24px; }
@@ -291,10 +298,12 @@ body.welcoming .top, body.welcoming .stage, body.welcoming .bottom-hint, body.we
 a[x-apple-data-detectors] { color: inherit !important; text-decoration: none !important; font: inherit !important; pointer-events: none; }
 
 /* short laptop screens: Begin needs the room more than the keyboard hint does */
-@media (max-height: 820px) and (min-width: 761px) { body[data-phase="set"] .bottom-hint { opacity: 0; } }
+@media (max-height: 820px) and (min-width: 761px) { body[data-phase="set"] .below { padding-top: calc(clamp(80px, 10.5vw, 150px) * 0.78); } }
 /* phones: quick times as a neat 3 × 2 grid */
 @media (max-width: 760px) {
   .presets { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; width: min(300px, 86vw); }
   .presets .chip { width: 100%; justify-content: center; text-align: center; }
   .presets + .btn-cta { margin-top: 22px; }
 }
+
+.drawer .chips { gap: var(--btn-gap); }

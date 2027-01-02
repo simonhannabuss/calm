@@ -101,7 +101,7 @@ function progress(len: number, elapsed: number): string {
 function stage(): { above: string; center: string; below: string } {
   if (phase === 'set') {
     return {
-      above: `<p class="hint">${canHover ? 'Point above or below the numbers, or scroll, to set the time' : 'Drag the numbers to set the time'}</p>`,
+      above: '',
       center: `<div class="clock wheel">${wheelColumn('hr')}<span class="colon">:</span>${wheelColumn('min')}<span class="colon">:</span>${wheelColumn('sec')}</div>`,
       below: `<div class="chips presets" aria-label="Quick times">${PRESETS.map(p => `<button class="chip ${settings.durationSec === p * 60 ? 'on' : ''}" data-preset="${p}">${p === 60 ? '1 hour' : p + ' min'}</button>`).join('')}</div>
         <button class="btn btn-cta" data-act="begin">Begin</button>`,
@@ -138,7 +138,7 @@ function bottomHint(): string {
   }
   if (phase === 'paused') return 'Space to resume · Esc to end';
   if (phase === 'complete') return 'The end bell has rung. Take a moment before you move on.';
-  return canHover ? 'Point above or below a number to roll it · Press Enter to begin · S for settings' : 'Press Enter to begin · S for settings';
+  return canHover ? 'Point above or below a number, or scroll, to set the time · Enter to begin · S for settings' : 'Press Enter to begin · S for settings';
 }
 
 function intervalChips(): string {
@@ -662,6 +662,7 @@ app.addEventListener('click', e => {
     settings.sound = d.sound as SoundId; persist();
     audio.unlock(); audio.setVolume(settings.volume);
     if (phase === 'running') audio.playBackground(settings.sound);
+    else audio.preview(settings.sound); // a few seconds, to hear the sound and its volume
     refreshDrawer(); return;
   }
   if (d.belltab) { bellTab = d.belltab as 'start' | 'end'; refreshDrawer(); return; }
@@ -693,7 +694,15 @@ app.addEventListener('click', e => {
 
 app.addEventListener('input', e => {
   const t = e.target as HTMLInputElement;
-  if (t.matches('[data-volume]')) { settings.volume = +t.value; audio.unlock(); audio.setVolume(settings.volume); persist(); }
+  if (t.matches('[data-volume]')) {
+    settings.volume = +t.value; audio.unlock(); audio.setVolume(settings.volume); persist();
+    if (phase !== 'running') audio.preview(settings.sound, 1800); // keeps playing while the slider moves
+  }
+});
+// with Silence chosen there's nothing to hear, so ring the start bell once the slider is let go
+app.addEventListener('change', e => {
+  const t = e.target as HTMLInputElement;
+  if (t.matches('[data-volume]') && phase !== 'running' && settings.sound === 'silence') audio.ringBell(settings.startBell === 'none' ? 'bowl' : settings.startBell);
 });
 
 // ---------- keyboard ----------

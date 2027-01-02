@@ -74,7 +74,8 @@ function chirp(c: AudioContext, out: AudioNode, when: number, level = 0.08): voi
   }
 }
 
-export function playBackground(id: SoundId): void {
+export function playBackground(id: SoundId, fadeIn = 0.8): void {
+  previewing = false; window.clearTimeout(previewTimer);
   if (id === bgId && bgStop) return;
   stopBackground();
   bgId = id;
@@ -83,7 +84,7 @@ export function playBackground(id: SoundId): void {
   const out = c.createGain();
   out.gain.value = 0;
   out.connect(master!);
-  out.gain.setTargetAtTime(1, c.currentTime, 0.8); // gentle fade in
+  out.gain.setTargetAtTime(1, c.currentTime, fadeIn); // gentle fade in
   const nodes: (AudioScheduledSourceNode)[] = [];
   let timer: number | undefined;
 
@@ -120,7 +121,21 @@ export function playBackground(id: SoundId): void {
   };
 }
 
+// ---------- short previews while choosing in settings ----------
+let previewTimer: number | undefined;
+let previewing = false;
+/** Play a few seconds of a sound so its character and volume can be heard. Repeated calls keep it going. */
+export function preview(id: SoundId, ms = 3000): void {
+  if (bgStop && !previewing) return; // a session's sound is already playing
+  window.clearTimeout(previewTimer);
+  if (id === 'silence') { if (previewing) stopBackground(); previewing = false; return; }
+  if (bgId !== id || !bgStop) playBackground(id, 0.15);
+  previewing = true;
+  previewTimer = window.setTimeout(() => { if (previewing) { stopBackground(); previewing = false; } }, ms);
+}
+
 export function stopBackground(): void {
+  previewing = false; window.clearTimeout(previewTimer);
   bgStop?.();
   bgStop = null;
   bgId = null;
